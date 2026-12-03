@@ -2,6 +2,16 @@
 
 What each Blockintosh Wine release changed from the one before. The [releases](https://github.com/aaf2tbz/blockintosh-wine/releases) have the downloads.
 
+## Unreleased
+
+- **Touchscreen input** (`patches/wine.patch`, `patches/wine-x86_64.patch`): on Macs with a touchscreen (macOS 27),
+  a finger reaches Windows programs as a touch pointer (`WM_POINTER*`, `PT_TOUCH`) instead of as the mouse, as on a
+  Windows touchscreen. Minecraft then switches to its touch controls when you touch the screen and back when you use
+  the keyboard and mouse. AppKit gives a touch to views only through gesture recognizers, so `winemac` adds one to
+  each window's content that passes direct touches on and keeps AppKit from also making mouse events of them;
+  wineserver makes the mouse messages for the primary touch, so programs without touch support work as before.
+  Trackpad input is unchanged.
+
 ## 6.0, from 5.0
 
 - **Base**: MetalSharp Wine 11.0 (9.0 before). See the

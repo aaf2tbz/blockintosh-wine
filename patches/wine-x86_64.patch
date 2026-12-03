@@ -284,10 +284,193 @@ index b0decd125c9..e5567fb09d5 100644
      - (void) postKeyEvent:(NSEvent *)theEvent;
      - (void) postBroughtForwardEvent;
 diff --git a/dlls/winemac.drv/cocoa_window.m b/dlls/winemac.drv/cocoa_window.m
-index 228551cf044..775fc4a7cb7 100644
+index 228551cf044..f91cb69abb8 100644
 --- a/dlls/winemac.drv/cocoa_window.m
 +++ b/dlls/winemac.drv/cocoa_window.m
-@@ -1130,11 +1130,27 @@ - (void) adjustFeaturesForState
+@@ -374,6 +374,169 @@ - (NSFocusRingType) focusRingType
+ @end
+ 
+ 
++/* Touchscreen input (macOS 27 and later).
++ *
++ * AppKit hands a finger on a Mac touchscreen to views only through gesture
++ * recognizers; a plain view gets the mouse events AppKit makes from the touch
++ * instead. This recognizer observes every direct touch on a Wine window's
++ * content, sends it to Windows as a touch pointer (TOUCH_INPUT), and claims the
++ * touches so that AppKit doesn't also make mouse events of them. wineserver
++ * makes the mouse messages for the primary touch itself, as Windows does, so
++ * programs that don't handle touch keep working. Trackpad touches are indirect
++ * and never reach it. */
++@interface WineTouchRecognizer : NSGestureRecognizer
++{
++    NSMutableDictionary<id, NSNumber*>* pointerIDs;
++    NSMutableDictionary<NSNumber*, NSValue*>* lastPositions;  /* by pointer ID, in Win32 coordinates */
++    WineWindow* touchWindow;  /* where the current touches started */
++}
++@end
++
++@implementation WineTouchRecognizer
++
++    - (instancetype) initWithTarget:(id)target action:(SEL)action
++    {
++        self = [super initWithTarget:target action:action];
++        if (self)
++        {
++            pointerIDs = [[NSMutableDictionary alloc] init];
++            lastPositions = [[NSMutableDictionary alloc] init];
++            self.allowedTouchTypes = NSTouchTypeMaskDirect;
++            self.delaysPrimaryMouseButtonEvents = NO;
++        }
++        return self;
++    }
++
++    - (void) dealloc
++    {
++        [pointerIDs release];
++        [lastPositions release];
++        [touchWindow release];
++        [super dealloc];
++    }
++
++    /* Windows pointer IDs: 1 is the mouse, so touches take the lowest free ID from 2. */
++    - (unsigned int) newPointerID
++    {
++        unsigned int pointerID = 2;
++        while ([[pointerIDs allValues] containsObject:@(pointerID)]) pointerID++;
++        return pointerID;
++    }
++
++    - (void) postPointer:(unsigned int)pointerID phase:(int)phase at:(CGPoint)pt time:(unsigned long)time_ms
++    {
++        macdrv_event* macEvent;
++
++        if (!touchWindow) return;
++
++        macEvent = macdrv_create_event(TOUCH_INPUT, touchWindow);
++        macEvent->touch_input.id = pointerID;
++        macEvent->touch_input.phase = phase;
++        macEvent->touch_input.x = floor(pt.x);
++        macEvent->touch_input.y = floor(pt.y);
++        macEvent->touch_input.time_ms = time_ms;
++        [touchWindow.queue postEvent:macEvent];
++        macdrv_release_event(macEvent);
++
++        if (phase == TOUCH_PHASE_UP)
++            [lastPositions removeObjectForKey:@(pointerID)];
++        else
++            lastPositions[@(pointerID)] = [NSValue valueWithPoint:NSPointFromCGPoint(pt)];
++    }
++
++    - (void) postTouch:(NSTouch*)touch phase:(int)phase pointerID:(unsigned int)pointerID event:(NSEvent*)event
++    {
++        WineWindow* window = (WineWindow*)[[self view] window];
++        WineApplicationController* controller = [WineApplicationController sharedController];
++        NSPoint point;
++        CGPoint pt;
++
++        if (![window isKindOfClass:[WineWindow class]]) return;
++        if (!touchWindow) touchWindow = [window retain];
++
++        point = [window convertPointToScreen:[touch locationInView:nil]];
++        pt = cgpoint_win_from_mac_screen(NSPointToCGPoint([controller flippedMouseLocation:point]));
++        [self postPointer:pointerID phase:phase at:pt time:[controller ticksForEventTime:[event timestamp]]];
++    }
++
++    /* Lift every touch Windows still has down. AppKit may end a gesture without
++     * ending its touches (the window closes, the app is deactivated, the system
++     * takes the gesture); a pointer never lifted keeps Windows' left button down. */
++    - (void) liftAllTouches
++    {
++        unsigned long time_ms = [[WineApplicationController sharedController] ticksForEventTime:[[NSProcessInfo processInfo] systemUptime]];
++
++        for (NSNumber* pointerID in [[lastPositions allKeys] sortedArrayUsingSelector:@selector(compare:)])
++            [self postPointer:pointerID.unsignedIntValue phase:TOUCH_PHASE_UP
++                           at:NSPointToCGPoint([lastPositions[pointerID] pointValue]) time:time_ms];
++        [lastPositions removeAllObjects];
++        [pointerIDs removeAllObjects];
++        [touchWindow release];
++        touchWindow = nil;
++    }
++
++    - (void) handleTouches:(NSEvent*)event
++    {
++        for (NSTouch* touch in [event touchesMatchingPhase:NSTouchPhaseAny inView:[self view]])
++        {
++            id<NSObject, NSCopying> identity = [touch identity];
++            NSNumber* known = pointerIDs[identity];
++            NSTouchPhase phase = [touch phase];
++
++            if (phase & NSTouchPhaseBegan)
++            {
++                if (known) continue;
++                known = @([self newPointerID]);
++                pointerIDs[identity] = known;
++                [self postTouch:touch phase:TOUCH_PHASE_DOWN pointerID:known.unsignedIntValue event:event];
++                [self touchBegan];
++            }
++            else if (!known)
++                continue;
++            else if (phase & NSTouchPhaseMoved)
++                [self postTouch:touch phase:TOUCH_PHASE_UPDATE pointerID:known.unsignedIntValue event:event];
++            else if (phase & (NSTouchPhaseEnded | NSTouchPhaseCancelled))
++            {
++                [self postTouch:touch phase:TOUCH_PHASE_UP pointerID:known.unsignedIntValue event:event];
++                [pointerIDs removeObjectForKey:identity];
++            }
++        }
++
++        if (![pointerIDs count] && ![lastPositions count])
++        {
++            [touchWindow release];
++            touchWindow = nil;
++        }
++
++        if (self.state == NSGestureRecognizerStatePossible && [pointerIDs count])
++            self.state = NSGestureRecognizerStateBegan;
++        else if (self.state == NSGestureRecognizerStateBegan || self.state == NSGestureRecognizerStateChanged)
++            self.state = [pointerIDs count] ? NSGestureRecognizerStateChanged : NSGestureRecognizerStateEnded;
++    }
++
++    /* A touch focuses its window as a click does. */
++    - (void) touchBegan
++    {
++        WineWindow* window = (WineWindow*)[[self view] window];
++        if ([window isKindOfClass:[WineWindow class]] && ![window isKeyWindow] &&
++            !window.disabled && !window.noForeground)
++            [[WineApplicationController sharedController] windowGotFocus:window];
++    }
++
++    - (void) touchesBeganWithEvent:(NSEvent*)event     { [self handleTouches:event]; }
++    - (void) touchesMovedWithEvent:(NSEvent*)event     { [self handleTouches:event]; }
++    - (void) touchesEndedWithEvent:(NSEvent*)event     { [self handleTouches:event]; }
++    - (void) touchesCancelledWithEvent:(NSEvent*)event { [self handleTouches:event]; }
++
++    - (void) reset
++    {
++        [self liftAllTouches];
++        [super reset];
++    }
++
++@end
++
++
+ @implementation WineContentView
+ 
+ @synthesize everHadGLContext = _everHadGLContext;
+@@ -387,6 +550,12 @@ - (instancetype) initWithFrame:(NSRect)frame
+             [self setWantsLayer:YES];
+             [self setLayerRetinaProperties:retina_on];
+             [self setAutoresizesSubviews:NO];
++            if (@available(macOS 27, *))
++            {
++                WineTouchRecognizer* touchRecognizer = [[WineTouchRecognizer alloc] initWithTarget:nil action:NULL];
++                [self addGestureRecognizer:touchRecognizer];
++                [touchRecognizer release];
++            }
+         }
+         return self;
+     }
+@@ -1130,11 +1299,27 @@ - (void) adjustFeaturesForState
              [self setMovable:[self allowsMovingWithMaximized:maximized]];
      }
  
@@ -316,7 +499,7 @@ index 228551cf044..775fc4a7cb7 100644
              style & NSWindowStyleMaskResizable && !(style & NSWindowStyleMaskUtilityWindow) && !maximized &&
              !(self.parentWindow || self.latentParentWindow)))
          {
-@@ -1164,6 +1180,12 @@ - (void) setWindowFeatures:(const struct macdrv_window_features*)wf
+@@ -1164,6 +1349,12 @@ - (void) setWindowFeatures:(const struct macdrv_window_features*)wf
          NSUInteger currentStyle = [self styleMask];
          NSUInteger newStyle = style_mask_for_features(wf) | (currentStyle & ~usedStyles);
          newStyle = macdrv_cocoa_fullscreen_style(self, newStyle);
@@ -329,7 +512,7 @@ index 228551cf044..775fc4a7cb7 100644
  
          self.preventsAppActivation = wf->prevents_app_activation;
  
-@@ -1260,13 +1282,11 @@ - (NSInteger) minimumLevelForActive:(BOOL)active
+@@ -1260,13 +1451,11 @@ - (NSInteger) minimumLevelForActive:(BOOL)active
  
              captured = (fullscreen || [self screen]) && [[WineApplicationController sharedController] areDisplaysCaptured];
  
@@ -347,7 +530,7 @@ index 228551cf044..775fc4a7cb7 100644
                  if (self.floating)
                      level++;
              }
-@@ -1929,7 +1949,7 @@ - (void) doOrderOut
+@@ -1929,7 +2118,7 @@ - (void) doOrderOut
      - (void) updateFullscreen
      {
          NSRect contentRect = [self contentRectForFrameRect:self.wine_fractionalFrame];
@@ -356,7 +539,7 @@ index 228551cf044..775fc4a7cb7 100644
  
          if (nowFullscreen != fullscreen)
          {
-@@ -2462,8 +2482,8 @@ - (BOOL) validateMenuItem:(NSMenuItem *)menuItem
+@@ -2462,8 +2651,8 @@ - (BOOL) validateMenuItem:(NSMenuItem *)menuItem
  
          if ([menuItem action] == @selector(makeKeyAndOrderFront:))
              ret = [self isKeyWindow] || (!self.disabled && !self.noForeground);
@@ -367,7 +550,7 @@ index 228551cf044..775fc4a7cb7 100644
  
          return ret;
      }
-@@ -2599,7 +2619,7 @@ - (void) miniaturize:(id)sender
+@@ -2599,7 +2788,7 @@ - (void) miniaturize:(id)sender
  
      - (void) toggleFullScreen:(id)sender
      {
@@ -376,7 +559,7 @@ index 228551cf044..775fc4a7cb7 100644
              [super toggleFullScreen:sender];
      }
  
-@@ -2815,6 +2835,17 @@ - (void) applicationDidUnhide
+@@ -2815,6 +3004,17 @@ - (void) applicationDidUnhide
      /*
       * ---------- NSWindowDelegate methods ----------
       */
@@ -394,7 +577,7 @@ index 228551cf044..775fc4a7cb7 100644
      - (NSSize) window:(NSWindow*)window willUseFullScreenContentSize:(NSSize)proposedSize
      {
          macdrv_query* query;
-@@ -2904,6 +2935,8 @@ - (void) windowDidEnterFullScreen:(NSNotification*)notification
+@@ -2904,6 +3104,8 @@ - (void) windowDidEnterFullScreen:(NSNotification*)notification
          enteringFullScreen = FALSE;
          enteredFullScreenTime = [[NSProcessInfo processInfo] systemUptime];
          macdrv_cocoa_fullscreen_transition(self, YES, YES, NO);
@@ -403,7 +586,7 @@ index 228551cf044..775fc4a7cb7 100644
          /* Native activation can reset clipping without changing Win32 geometry. */
          if (macdrv_cocoa_fullscreen_managed(self))
              [self postWindowFrameChanged:self.frame fullscreen:TRUE resizing:FALSE skipSizeMove:TRUE];
-@@ -2914,6 +2947,7 @@ - (void) windowDidEnterFullScreen:(NSNotification*)notification
+@@ -2914,6 +3116,7 @@ - (void) windowDidEnterFullScreen:(NSNotification*)notification
      - (void) windowDidExitFullScreen:(NSNotification*)notification
      {
          exitingFullScreen = FALSE;
@@ -411,7 +594,7 @@ index 228551cf044..775fc4a7cb7 100644
          [self setFrameAndWineFrame:nonFullscreenFrame];
          [self windowDidResize:nil];
          macdrv_cocoa_fullscreen_transition(self, NO, YES, NO);
-@@ -2926,6 +2960,9 @@ - (void) windowDidFailToEnterFullScreen:(NSWindow*)window
+@@ -2926,6 +3129,9 @@ - (void) windowDidFailToEnterFullScreen:(NSWindow*)window
          enteringFullScreen = FALSE;
          enteredFullScreenTime = 0;
          macdrv_cocoa_fullscreen_transition(self, YES, YES, YES);
@@ -421,7 +604,7 @@ index 228551cf044..775fc4a7cb7 100644
          if (pendingOrderOut)
              [self doOrderOut];
      }
-@@ -3050,9 +3087,11 @@ - (void) windowWillClose:(NSNotification*)notification
+@@ -3050,9 +3256,11 @@ - (void) windowWillClose:(NSNotification*)notification
  
      - (void) windowWillEnterFullScreen:(NSNotification*)notification
      {
@@ -434,7 +617,7 @@ index 228551cf044..775fc4a7cb7 100644
      }
  
      - (void) windowWillExitFullScreen:(NSNotification*)notification
-@@ -3062,12 +3101,6 @@ - (void) windowWillExitFullScreen:(NSNotification*)notification
+@@ -3062,12 +3270,6 @@ - (void) windowWillExitFullScreen:(NSNotification*)notification
          [self postWindowFrameChanged:nonFullscreenFrame fullscreen:FALSE resizing:FALSE skipSizeMove:FALSE];
      }
  
@@ -447,7 +630,7 @@ index 228551cf044..775fc4a7cb7 100644
      - (void)windowWillMiniaturize:(NSNotification *)notification
      {
          [self becameIneligibleParentOrChild];
-@@ -3566,7 +3599,7 @@ void macdrv_set_window_mask(WineWindow *window, CGRect rect)
+@@ -3566,7 +3768,7 @@ void macdrv_set_window_mask(WineWindow *window, CGRect rect)
  @autoreleasepool
  {
      OnMainThread(^{
@@ -456,7 +639,7 @@ index 228551cf044..775fc4a7cb7 100644
      });
  }
  }
-@@ -3944,7 +3977,7 @@ - (instancetype) initWithHwnd:(void*)newHwnd bounds:(CGRect)bounds
+@@ -3944,7 +4146,7 @@ - (instancetype) initWithHwnd:(void*)newHwnd bounds:(CGRect)bounds
          return nil;
      }
  
@@ -465,6 +648,89 @@ index 228551cf044..775fc4a7cb7 100644
      if (!offscreen_layer)
      {
          macdrv_release_metal_device(device);
+diff --git a/dlls/winemac.drv/event.c b/dlls/winemac.drv/event.c
+index 05d6199467d..21586057136 100644
+--- a/dlls/winemac.drv/event.c
++++ b/dlls/winemac.drv/event.c
+@@ -55,6 +55,7 @@ static const char *dbgstr_event(int type)
+         "RELEASE_CAPTURE",
+         "STATUS_ITEM_MOUSE_BUTTON",
+         "STATUS_ITEM_MOUSE_MOVE",
++        "TOUCH_INPUT",
+         "WINDOW_BROUGHT_FORWARD",
+         "WINDOW_CLOSE_REQUESTED",
+         "WINDOW_DID_UNMINIMIZE",
+@@ -98,6 +99,9 @@ static macdrv_event_mask get_event_mask(DWORD mask)
+         event_mask |= event_mask_for_type(MOUSE_SCROLL);
+     }
+ 
++    if (mask & (QS_MOUSEBUTTON | QS_POINTER | QS_TOUCH))
++        event_mask |= event_mask_for_type(TOUCH_INPUT);
++
+     if (mask & QS_MOUSEMOVE)
+     {
+         event_mask |= event_mask_for_type(MOUSE_MOVED_RELATIVE);
+@@ -368,6 +372,9 @@ void macdrv_handle_event(const macdrv_event *event)
+     case STATUS_ITEM_MOUSE_MOVE:
+         macdrv_status_item_mouse_move(event);
+         break;
++    case TOUCH_INPUT:
++        macdrv_touch_input(hwnd, event);
++        break;
+     case WINDOW_BROUGHT_FORWARD:
+         macdrv_window_brought_forward(hwnd);
+         break;
+diff --git a/dlls/winemac.drv/macdrv.h b/dlls/winemac.drv/macdrv.h
+index 35ce821dd18..d830d6836dc 100644
+--- a/dlls/winemac.drv/macdrv.h
++++ b/dlls/winemac.drv/macdrv.h
+@@ -306,6 +306,7 @@ extern void macdrv_ime_set_text(HWND hwnd, CFStringRef text, bool complete,
+ extern void macdrv_mouse_button(HWND hwnd, const macdrv_event *event);
+ extern void macdrv_mouse_moved(HWND hwnd, const macdrv_event *event);
+ extern void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event);
++extern void macdrv_touch_input(HWND hwnd, const macdrv_event *event);
+ extern void macdrv_release_capture(HWND hwnd, const macdrv_event *event);
+ 
+ extern void macdrv_compute_keyboard_layout(struct macdrv_thread_data *thread_data);
+diff --git a/dlls/winemac.drv/macdrv_cocoa.h b/dlls/winemac.drv/macdrv_cocoa.h
+index 99720b76733..d975373273c 100644
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -327,6 +327,7 @@ static inline CGPoint cgpoint_win_from_mac_screen(CGPoint point)
+     RELEASE_CAPTURE,
+     STATUS_ITEM_MOUSE_BUTTON,
+     STATUS_ITEM_MOUSE_MOVE,
++    TOUCH_INPUT,
+     WINDOW_BROUGHT_FORWARD,
+     WINDOW_CLOSE_REQUESTED,
+     WINDOW_DID_UNMINIMIZE,
+@@ -347,6 +348,12 @@ static inline CGPoint cgpoint_win_from_mac_screen(CGPoint point)
+     QUIT_REASON_SHUTDOWN,
+ };
+ 
++enum {
++    TOUCH_PHASE_DOWN,
++    TOUCH_PHASE_UPDATE,
++    TOUCH_PHASE_UP,
++};
++
+ typedef uint64_t macdrv_event_mask;
+ 
+ typedef struct macdrv_event {
+@@ -420,6 +427,13 @@ static inline CGPoint cgpoint_win_from_mac_screen(CGPoint point)
+             int                 x;
+             int                 y;
+         }                                           status_item_mouse_move;
++        struct {
++            unsigned int    id;         /* Windows pointer ID, never 1 (the mouse) */
++            int             phase;      /* TOUCH_PHASE_* */
++            int             x;
++            int             y;
++            unsigned long   time_ms;
++        }                                           touch_input;
+         struct {
+             bool no_activate;
+         }                                           window_drag_begin;
 diff --git a/dlls/winemac.drv/macdrv_main.c b/dlls/winemac.drv/macdrv_main.c
 index d633f58b313..73609ae1abd 100644
 --- a/dlls/winemac.drv/macdrv_main.c
@@ -490,7 +756,7 @@ index d633f58b313..73609ae1abd 100644
  
      if (appkey) NtClose(appkey);
 diff --git a/dlls/winemac.drv/mouse.c b/dlls/winemac.drv/mouse.c
-index 7900958c8a6..58c6bc74cfa 100644
+index 7900958c8a6..5356c9097c6 100644
 --- a/dlls/winemac.drv/mouse.c
 +++ b/dlls/winemac.drv/mouse.c
 @@ -137,7 +137,12 @@ static void send_mouse_input(HWND hwnd, WineWindow *cocoa_window, UINT flags, in
@@ -507,6 +773,51 @@ index 7900958c8a6..58c6bc74cfa 100644
  }
  
  
+@@ -1004,6 +1009,44 @@ void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event)
+ }
+ 
+ 
++/***********************************************************************
++ *              macdrv_touch_input
++ *
++ * Handler for TOUCH_INPUT events: a finger on a touchscreen.
++ *
++ * Sent as Windows touch pointer input, as winex11 does for XInput2 touches.
++ * wineserver turns it into WM_POINTER* messages of type PT_TOUCH and, for the
++ * primary touch, into mouse messages marked as coming from touch, as Windows
++ * does. Programs that switch to a touch interface on touch input, such as
++ * Minecraft, can then tell a finger from the mouse.
++ */
++void macdrv_touch_input(HWND hwnd, const macdrv_event *event)
++{
++    static const UINT messages[] = { WM_POINTERDOWN, WM_POINTERUPDATE, WM_POINTERUP };
++    RECT virtual = NtUserGetVirtualScreenRect(MDT_RAW_DPI);
++    INPUT input = { .type = INPUT_HARDWARE };
++    int width = max(virtual.right - virtual.left, 1), height = max(virtual.bottom - virtual.top, 1);
++    WORD flags = POINTER_MESSAGE_FLAG_INRANGE | POINTER_MESSAGE_FLAG_INCONTACT;
++    POINT pos;
++
++    TRACE("win %p/%p touch %u phase %d at (%d,%d) time %lu (%lu ticks ago)\n", hwnd, event->window,
++          event->touch_input.id, event->touch_input.phase, event->touch_input.x, event->touch_input.y,
++          event->touch_input.time_ms, (NtGetTickCount() - event->touch_input.time_ms));
++
++    if (event->touch_input.phase < TOUCH_PHASE_DOWN || event->touch_input.phase > TOUCH_PHASE_UP) return;
++    if (event->touch_input.phase == TOUCH_PHASE_DOWN) flags |= POINTER_MESSAGE_FLAG_NEW;
++
++    /* wineserver scales these by the virtual screen's size, as for winex11. */
++    pos.x = min(max(event->touch_input.x, 0), width - 1) * 65535 / width;
++    pos.y = min(max(event->touch_input.y, 0), height - 1) * 65535 / height;
++
++    input.hi.uMsg = messages[event->touch_input.phase];
++    input.hi.wParamL = event->touch_input.id;
++    input.hi.wParamH = flags;
++    NtUserSendHardwareInput(hwnd, 0, &input, MAKELPARAM(pos.x, pos.y));
++}
++
++
+ /***********************************************************************
+  *              macdrv_release_capture
+  *
 diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
 index aa5b7c25aa6..1ac1e26cf64 100644
 --- a/dlls/winemac.drv/window.c
