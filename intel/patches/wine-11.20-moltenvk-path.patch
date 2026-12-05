@@ -1,0 +1,18 @@
+--- a/dlls/win32u/vulkan.c
++++ b/dlls/win32u/vulkan.c
+@@ -3130,8 +3130,13 @@
+     VkResult res;
+ 
+ #ifdef SONAME_LIBVULKAN
+-    vulkan_handle = dlopen( SONAME_LIBVULKAN, RTLD_NOW );
+-    if (!vulkan_handle) ERR( "Failed to load %s\n", SONAME_LIBVULKAN );
++    /* Blockintosh: BLOCKINTOSH_MOLTENVK names another Vulkan library (a path) for this process, so the VKD3D
++     * lane can use MetalVulkan's MoltenVK while DXVK keeps the default one. Unlike DYLD_LIBRARY_PATH, macOS
++     * doesn't drop it when Wine is started through a system program (sh, env, arch). */
++    const char *soname = getenv( "BLOCKINTOSH_MOLTENVK" );
++    if (!soname || !*soname) soname = SONAME_LIBVULKAN;
++    vulkan_handle = dlopen( soname, RTLD_NOW );
++    if (!vulkan_handle) ERR( "Failed to load %s\n", soname );
+ #else
+     ERR( "Wine was built without Vulkan support.\n" );
+ #endif

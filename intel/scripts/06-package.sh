@@ -2,11 +2,12 @@
 # Packages the Intel build ($OUT, with the libraries from $DEPS it loads) as `Blockintosh Wine Intel.app`, signed with a
 # Developer ID and hardened runtime, as the release ships it:
 #
-#   BOM_SIGN_IDENTITY="Developer ID Application: ..." [BOM_ICON=<png>] intel/scripts/05-package.sh [<output dir>]
+#   BOM_SIGN_IDENTITY="Developer ID Application: ..." [BOM_ICON=<png>] intel/scripts/06-package.sh [<output dir>]
 #
 # Layout, as Blockintosh Wine x86_64.app: Contents/MacOS has the Wine tools (bin links to it), Contents/lib, share and
 # include are Wine's, and Contents/lib also has FreeType, GnuTLS, SDL2, GStreamer and MoltenVK (relocate-deps.sh gave
-# them @rpath names). The headers, widl and winebuild stay: Blockintosh builds its GDK, WinRT and GameInput modules
+# them @rpath names). Contents/lib/moltenvk-vkmt and Contents/share/blockintosh/vkd3d are the Direct3D 12 lane
+# 05-vkd3d.sh adds. The headers, widl and winebuild stay: Blockintosh builds its GDK, WinRT and GameInput modules
 # against this engine.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
@@ -18,6 +19,8 @@ name="Blockintosh Wine Intel"
 app="$dist/$name.app"
 c="$app/Contents"
 wine_version="$("$OUT/bin/wine" --version | sed 's/^wine-//')"
+[ -f "$OUT/lib/moltenvk-vkmt/libMoltenVK.dylib" ] && [ -f "$OUT/share/blockintosh/vkd3d/x86_64-windows/d3d12.dll" ] ||
+  { echo "no VKD3D lane in $OUT: run 05-vkd3d.sh first" >&2; exit 1; }
 
 rm -rf "$app"
 mkdir -p "$c/Resources"
@@ -53,7 +56,7 @@ fi
   -c "Add :CFBundleDisplayName string $name" -c "Add :CFBundlePackageType string APPL" \
   -c "Add :CFBundleShortVersionString string $version" -c "Add :CFBundleVersion string $version" \
   -c "Add :CFBundleIconFile string Blockintosh-Wine" -c "Add :LSMinimumSystemVersion string $MACOSX_DEPLOYMENT_TARGET" \
-  -c "Add :CFBundleGetInfoString string $name $version (Wine $wine_version, x86_64, Intel Macs; DXVK for MoltenVK)" \
+  -c "Add :CFBundleGetInfoString string $name $version (Wine $wine_version, x86_64, Intel Macs; DXVK and VKD3D-Proton)" \
   -c "Add :LSApplicationCategoryType string public.app-category.games" \
   -c "Add :LSArchitecturePriority array" -c "Add :LSArchitecturePriority:0 string x86_64" "$c/Info.plist" >/dev/null
 
@@ -65,13 +68,23 @@ cat > "$c/Resources/.blockintosh-runtime.json" <<EOF
   "blockintoshWine": "$version",
   "architecture": "intel",
   "name": "$name",
-  "recipe": "Blockintosh-Wine/intel/scripts/01-tools.sh .. 05-package.sh",
+  "recipe": "Blockintosh-Wine/intel/scripts/01-tools.sh .. 06-package.sh",
   "wineVersion": "$wine_version",
   "wineSource": "https://dl.winehq.org/wine/source/11.x/wine-11.20.tar.xz",
+  "winePatches": ["intel/patches/wine-11.20-moltenvk-path.patch"],
   "dxvkVersion": "3.1.1",
   "dxvkPatch": "intel/patches/dxvk-3.1.1-moltenvk-macos13.patch",
   "dxvkPatchSHA256": "$(shasum -a 256 "$dxvk_patch" | cut -d' ' -f1)",
   "moltenvkVersion": "1.4.2",
+  "vkd3dLane": {
+    "vkd3dProton": "MetalVulkan $(sed -n 's/^METALVULKAN_REV=//p' "$here/scripts/05-vkd3d.sh")",
+    "dlls": "share/blockintosh/vkd3d/x86_64-windows",
+    "moltenvk": "lib/moltenvk-vkmt/libMoltenVK.dylib",
+    "environment": "BLOCKINTOSH_MOLTENVK=<app>/Contents/lib/moltenvk-vkmt/libMoltenVK.dylib; WINEDLLOVERRIDES=d3d12,d3d12core,dxgi,d3d11,d3d10core=n",
+    "moltenvkPatch": "intel/patches/moltenvk-amd-robustness2.patch",
+    "moltenvkSHA256": "$(shasum -a 256 "$c/lib/moltenvk-vkmt/libMoltenVK.dylib" | cut -d' ' -f1)",
+    "minimumMacOS": "15.0"
+  },
   "minimumMacOS": "$MACOSX_DEPLOYMENT_TARGET"
 }
 EOF

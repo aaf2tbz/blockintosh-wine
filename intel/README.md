@@ -5,11 +5,12 @@ MetalSharp-based builds in this repository can't run (they need Apple silicon an
 
 | | |
 |---|---|
-| Wine | Upstream WineHQ 11.20, no MetalSharp code, x86_64 only (`--enable-archs=x86_64`) |
+| Wine | Upstream WineHQ 11.20, no MetalSharp code, x86_64 only (`--enable-archs=x86_64`); one patch, `BLOCKINTOSH_MOLTENVK` |
 | Target | macOS 10.15 (`MACOSX_DEPLOYMENT_TARGET`), Intel Macs |
 | Graphics | DXVK 3.1.1 (Direct3D 9/10/11 → Vulkan), patched for MoltenVK, on MoltenVK 1.4.2 |
+| Direct3D 12 lane | MetalSharp's VKD3D-Proton on MetalVulkan's MoltenVK, patched for AMD GPUs (`05-vkd3d.sh`): macOS 15 and an AMD Radeon |
 | Libraries | SDL2 2.32.10 (winebus controller backend), FreeType 2.15.0, GnuTLS 3.8.13 (GMP 6.3.0, Nettle 3.10.2), GStreamer 1.28.9 (core, base, good) with GLib 2.90.1 |
-| Minecraft | DirectX 11 only (`--disable-d3d12`): no Vibrant Visuals or ray tracing |
+| Minecraft | DirectX 11 by default (`--disable-d3d12`); DirectX 12 on the VKD3D lane |
 
 **Tested:** one 2017 13" MacBook Pro (Intel Iris Plus 640) on macOS 13.7.8. Minecraft Bedrock reaches the main
 menu and loads into a world without crashing; an Xbox Wireless Controller (Bluetooth) works in-game through
@@ -43,15 +44,40 @@ intel/scripts/01-tools.sh   # bison 3.8.2, pkgconf, llvm-mingw, glslang; meson/n
 intel/scripts/02-deps.sh    # FreeType, GnuTLS, SDL2, GLib, GStreamer, MoltenVK (Khronos release)
 intel/scripts/03-wine.sh    # Wine 11.20 into $WB/out
 intel/scripts/04-dxvk.sh    # patched DXVK, installed into $WB/out as builtin d3d9/d3d10core/d3d11/dxgi
-intel/scripts/05-package.sh # Blockintosh Wine Intel.app, signed (BOM_SIGN_IDENTITY, optional BOM_ICON)
+intel/scripts/05-vkd3d.sh   # the Direct3D 12 lane: MetalVulkan's MoltenVK (patched) and VKD3D-Proton (needs Xcode)
+intel/scripts/06-package.sh # Blockintosh Wine Intel.app, signed (BOM_SIGN_IDENTITY, optional BOM_ICON)
 ```
 
 `03-wine.sh` first runs `relocate-deps.sh`, which gives the libraries in `$WB/deps` `@rpath` install names, so Wine
-records those and the runtime runs from any folder. `05-package.sh` copies Wine and those libraries into the app,
+records those and the runtime runs from any folder. `06-package.sh` copies Wine and those libraries into the app,
 drops this machine's paths from every rpath (and stops if any absolute reference into `$WB` is left), and signs it
 with a Developer ID and hardened runtime. The Blockintosh Wine releases ship that app, notarized, from 7.0.
 
-On Apple silicon, run the scripts under Rosetta (`WB=... arch -x86_64 /bin/bash intel/scripts/01-tools.sh`, and so on).
+On Apple silicon, run the scripts under Rosetta (`WB=... arch -x86_64 /bin/bash intel/scripts/01-tools.sh`, and so on),
+except `05-vkd3d.sh`, which runs Xcode natively.
+
+## Direct3D 12 (VKD3D lane)
+
+Stock MoltenVK can't run VKD3D-Proton: it needs `robustBufferAccess2` and `nullDescriptor` (`VK_EXT_robustness2`),
+which Khronos MoltenVK doesn't report. MetalSharp's MoltenVK (MetalVulkan) reports them on Apple GPUs, and
+`patches/moltenvk-amd-robustness2.patch` adds AMD's, which also return zero for out-of-bounds and null reads.
+`05-vkd3d.sh` builds that MoltenVK from MetalVulkan f11586d1 (MetalSharp Wine 12.0's) into `lib/moltenvk-vkmt`, and
+takes the VKD3D-Proton `d3d12`, `d3d12core` and the `dxgi`, `d3d11` and `d3d10core` built with it from MetalSharp
+Wine 12.0's x86_64 release into `share/blockintosh/vkd3d/x86_64-windows`. DXVK keeps Khronos MoltenVK; a program
+uses the lane with those DLLs next to it and:
+
+```bash
+WINEDLLOVERRIDES="d3d12,d3d12core,dxgi,d3d11,d3d10core=n" \
+BLOCKINTOSH_MOLTENVK="/path/to/Blockintosh Wine Intel.app/Contents/lib/moltenvk-vkmt/libMoltenVK.dylib"
+```
+
+`BLOCKINTOSH_MOLTENVK` is the runtime's one change to Wine (`patches/wine-11.20-moltenvk-path.patch`): it names the
+Vulkan library Wine loads. (`DYLD_LIBRARY_PATH` would do the same, but macOS drops it whenever Wine is started
+through a system program such as `sh`, `env` or `arch`.) The lane needs macOS 15 (MetalVulkan's
+MoltenVK targets it) and an AMD Radeon: Intel GPUs don't get the robustness2 features, so VKD3D-Proton finds no
+adapter on a Mac with only an Intel GPU. Tested by Nicholai Vogel on a MacBookPro16,1 (i9-9980HK, Radeon Pro 5500M,
+macOS 26.5): Minecraft Bedrock 1.26.65 on D3D12 feature level 12_2 renders correctly, at about 13 FPS in a world
+against about 3 on wined3d, limited by the CPU.
 
 On a 2017 dual-core i5 the whole build takes about 1.5–2 hours, most of it Wine.
 

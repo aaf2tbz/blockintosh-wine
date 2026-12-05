@@ -20,9 +20,13 @@ What each Blockintosh Wine release changed from the one before. The [releases](h
   builds can't run on. It is not MetalSharp Wine: upstream Wine 11.20 with DXVK 3.1.1 patched for MoltenVK, SDL2 for
   controllers, and Minecraft's Direct3D 11 renderer. It runs on macOS 10.15 and later. `intel/scripts/01-04` build
   it as before; the release adds:
+  - `05-vkd3d.sh`: a Direct3D 12 lane, MetalSharp's VKD3D-Proton on MetalVulkan's MoltenVK, which
+    `patches/moltenvk-amd-robustness2.patch` lets report `VK_EXT_robustness2` on AMD GPUs (Nicholai Vogel's fix;
+    stock MoltenVK can't run VKD3D-Proton). It needs macOS 15 and an AMD Radeon; DXVK keeps Khronos MoltenVK, and
+    `BLOCKINTOSH_MOLTENVK` (`patches/wine-11.20-moltenvk-path.patch`, Wine's one patch) picks the lane's;
   - `relocate-deps.sh`, run before Wine is configured: the libraries Wine loads by name get `@rpath` names, so the
     runtime runs from any folder;
-  - `05-package.sh`: `Blockintosh Wine Intel.app`, with those libraries, signed with a Developer ID and hardened
+  - `06-package.sh`: `Blockintosh Wine Intel.app`, with those libraries, signed with a Developer ID and hardened
     runtime, and notarized.
 - **Build**: `build-blockintosh-wine.py` finds the NGX certificate in the MetalSharp Wine checkout's
   `src/metalvulkan/ngx/signing` (`BOM_LANE_NGX`), takes `--source` for the arm64 loader's Info.plist, and finds

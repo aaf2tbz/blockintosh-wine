@@ -95,8 +95,12 @@ Apple silicon under Rosetta (`arch -x86_64 /bin/bash intel/scripts/...`):
 
 ```bash
 intel/scripts/01-tools.sh && intel/scripts/02-deps.sh && intel/scripts/03-wine.sh && intel/scripts/04-dxvk.sh
-BOM_SIGN_IDENTITY="Developer ID Application: ..." BOM_ICON=<png> intel/scripts/05-package.sh
+BOM_SIGN_IDENTITY="Developer ID Application: ..." BOM_ICON=<png> intel/scripts/06-package.sh
 ```
+
+Between them, run `intel/scripts/05-vkd3d.sh` natively (not under `arch -x86_64`; it builds MoltenVK with Xcode): it
+adds the Direct3D 12 lane, MetalVulkan's MoltenVK with `intel/patches/moltenvk-amd-robustness2.patch` and the
+VKD3D-Proton DLLs from MetalSharp Wine 12.0's x86_64 release.
 
 `WB` names the work folder (default `~/wine-build`) and `JOBS` the parallel jobs. [intel/README.md](../intel/README.md)
 has the details.
