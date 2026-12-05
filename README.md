@@ -122,5 +122,4 @@ Each component's license is in the app's `Contents/share/licenses`.
 Blockintosh Wine is built on [MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine) and the projects it
 carries: [Wine](https://www.winehq.org), [FEX](https://github.com/FEX-Emu/FEX),
 [MetalVulkan](https://github.com/metalsharp/MetalVulkan), [Mullion](https://github.com/dttdrv/mullion) and
-[WineMetalGL](https://github.com/metalsharp/WineMetalGL). Thanks to [koels](https://github.com/koels) for the
-input method fix (`ImmDisableLegacyIME`).
+[WineMetalGL](https://github.com/metalsharp/WineMetalGL). Thanks to [@riadbelu](https://github.com/RIADBELU) for Intel-based Wine. 
