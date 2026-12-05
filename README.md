@@ -25,6 +25,9 @@ the runtimes, for anyone working on Blockintosh or curious how it runs.
 Both need macOS 15 or later on Apple silicon. On the arm64 build, 32-bit x86 programs need macOS 26.4 or later.
 The x86_64 build needs Rosetta 2.
 
+For **Intel Macs**, [`intel/`](intel/README.md) has a separate, experimental build: upstream Wine 11.20 with DXVK
+patched for MoltenVK (Direct3D 11 only), tested on macOS 13.
+
 ## Releases
 
 | Release | Base | Graphics | Blockintosh |
