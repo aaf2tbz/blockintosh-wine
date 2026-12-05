@@ -15,7 +15,7 @@ export CFLAGS="-O2 -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
 export CXXFLAGS="$CFLAGS"
 export CPPFLAGS="-I$DEPS/include"
 export LDFLAGS="-L$DEPS/lib -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET -Wl,-headerpad_max_install_names"
-export JOBS=4
+export JOBS="${JOBS:-4}"
 export SDKROOT="$(/usr/bin/xcrun --show-sdk-path)"
 mkdir -p "$TOOLS" "$DEPS/lib" "$DEPS/include" "$SRC" "$OUT"
 fetch() { # url [name]

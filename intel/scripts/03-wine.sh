@@ -3,6 +3,8 @@
 # new WoW64 (64-bit Unix side; i386 + x86_64 PE modules).
 set -euxo pipefail
 . "$(dirname "$0")/env.sh"
+# the libraries Wine loads by name are recorded as @rpath names, so the runtime can move
+"$(dirname "$0")/relocate-deps.sh"
 cd "$SRC"
 V=11.20
 f=$(fetch https://dl.winehq.org/wine/source/11.x/wine-$V.tar.xz)

@@ -2,8 +2,31 @@
 
 What each Blockintosh Wine release changed from the one before. The [releases](https://github.com/aaf2tbz/blockintosh-wine/releases) have the downloads.
 
-## Unreleased
+## 7.0, from 6.0
 
+- **Base**: MetalSharp Wine 12.0 (11.0 before). See the
+  [MetalSharp Wine 12.0 notes](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v12.0). For Minecraft:
+  - **Mullion 6336fc32** (from e2c7adc1): its shader converter is on LLVM 23, and its performance switches are on
+    by default (a memory-pressure governor, thread QoS, more pipelines compiled at once, pipeline replay at start,
+    and pixel shaders specialized on root constants). Each has its own switch; set it to `=0` to turn it off.
+  - **A full-screen window fills the display below the notch.**
+  - **WineMetalGL 4.5.0** (from 4.1.0), and MetalVulkan f11586d1 for the VKD3D / DXVK lane (from 7.0).
+  - Wine is still 11.22 on both builds.
+- **Left out** (new in MetalSharp Wine 12.0, for other programs): the arm64 build's Linux engine (`lib/linuxhost`,
+  about 900 MB), which `remove` already named.
+- **Wine** (`patches/wine.patch`, `patches/wine-x86_64.patch`): the same Blockintosh changes on 12.0's sources; both
+  applied without changes. The build string is `wine-11.22 (Blockintosh Wine 7.0)`.
+- **New: Blockintosh Wine Intel** (`intel/`), an experimental runtime for Intel Macs, which the MetalSharp-based
+  builds can't run on. It is not MetalSharp Wine: upstream Wine 11.20 with DXVK 3.1.1 patched for MoltenVK, SDL2 for
+  controllers, and Minecraft's Direct3D 11 renderer. It runs on macOS 10.15 and later. `intel/scripts/01-04` build
+  it as before; the release adds:
+  - `relocate-deps.sh`, run before Wine is configured: the libraries Wine loads by name get `@rpath` names, so the
+    runtime runs from any folder;
+  - `05-package.sh`: `Blockintosh Wine Intel.app`, with those libraries, signed with a Developer ID and hardened
+    runtime, and notarized.
+- **Build**: `build-blockintosh-wine.py` finds the NGX certificate in the MetalSharp Wine checkout's
+  `src/metalvulkan/ngx/signing` (`BOM_LANE_NGX`), takes `--source` for the arm64 loader's Info.plist, and finds
+  `llvm-strip` in any of the checkout's llvm-mingw toolchains.
 - **Touchscreen input** (`patches/wine.patch`, `patches/wine-x86_64.patch`): on Macs with a touchscreen (macOS 27),
   a finger reaches Windows programs as a touch pointer (`WM_POINTER*`, `PT_TOUCH`) instead of as the mouse, as on a
   Windows touchscreen. Minecraft then switches to its touch controls when you touch the screen and back when you use

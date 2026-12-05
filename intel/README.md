@@ -43,7 +43,15 @@ intel/scripts/01-tools.sh   # bison 3.8.2, pkgconf, llvm-mingw, glslang; meson/n
 intel/scripts/02-deps.sh    # FreeType, GnuTLS, SDL2, GLib, GStreamer, MoltenVK (Khronos release)
 intel/scripts/03-wine.sh    # Wine 11.20 into $WB/out
 intel/scripts/04-dxvk.sh    # patched DXVK, installed into $WB/out as builtin d3d9/d3d10core/d3d11/dxgi
+intel/scripts/05-package.sh # Blockintosh Wine Intel.app, signed (BOM_SIGN_IDENTITY, optional BOM_ICON)
 ```
+
+`03-wine.sh` first runs `relocate-deps.sh`, which gives the libraries in `$WB/deps` `@rpath` install names, so Wine
+records those and the runtime runs from any folder. `05-package.sh` copies Wine and those libraries into the app,
+drops this machine's paths from every rpath (and stops if any absolute reference into `$WB` is left), and signs it
+with a Developer ID and hardened runtime. The Blockintosh Wine releases ship that app, notarized, from 7.0.
+
+On Apple silicon, run the scripts under Rosetta (`WB=... arch -x86_64 /bin/bash intel/scripts/01-tools.sh`, and so on).
 
 On a 2017 dual-core i5 the whole build takes about 1.5–2 hours, most of it Wine.
 

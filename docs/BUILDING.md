@@ -7,21 +7,21 @@ source, and `scripts/build-blockintosh-wine.py` assembles the app around them.
 ## What you need
 
 - macOS 15 or later on Apple silicon, with the Xcode command line tools.
-- The MetalSharp Wine release this branch is based on (11.0 on `main`; `patches/BASES.txt` names it):
-  - arm64: the relocatable folder from `metalsharp-wine-11.0-arm64.tar.xz`;
-  - x86_64: `MetalSharp-Wine-x86_64.app` from `MetalSharp-Wine-11.0-x86_64.zip` (the notarized release asset).
+- The MetalSharp Wine release this branch is based on (12.0 on `main`; `patches/BASES.txt` names it):
+  - arm64: the relocatable folder from `metalsharp-wine-12.0-arm64.tar.xz`;
+  - x86_64: `MetalSharp-Wine-x86_64.app` from `MetalSharp-Wine-12.0-x86_64.zip` (the notarized release asset).
 - A Wine build tree of the matching source, with the patch applied:
-  - arm64: [MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine)'s `source/wine` at the commit
+  - arm64: [MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine)'s `src/wine` at the commit
     `patches/BASES.txt` names, with `patches/wine.patch`;
-  - x86_64: its `source/wine-x86_64` at the commit named there, with `patches/wine-x86_64.patch`.
+  - x86_64: its `src/wine-x86_64` at the commit named there, with `patches/wine-x86_64.patch`.
 
   Build `dlls/ntdll/ntdll.so`, `dlls/winemac.drv/winemac.so` and `dlls/imm32`, including imm32's Windows side
   (`aarch64-windows` on arm64, `x86_64-windows` on x86_64). MetalSharp Wine's `docs/BUILDING.md` and
   `docs/X86_64.md` describe configuring those trees.
 - A MetalSharp Wine checkout, for its llvm-mingw toolchain (`llvm-strip`) and, to sign the arm64 app with a
   Developer ID, its provisioning profile. On x86_64, MinGW's `x86_64-w64-mingw32-strip` (Homebrew `mingw-w64`).
-- arm64: `mullion-ngx.pem`, the certificate the VKD3D lane's NGX core is signed with, in
-  `downloads/metalvulkan-ngx-v7.0` next to this repository. The release ships the core; `osslsigncode` checks that
+- arm64: `mullion-ngx.pem`, the certificate the VKD3D lane's NGX core is signed with, in the MetalSharp Wine
+  checkout's `src/metalvulkan/ngx/signing` (`BOM_LANE_NGX` names another folder). The release ships the core; `osslsigncode` checks that
   it's there and signed, and the build stops if it isn't.
 
 ## Settings
@@ -35,8 +35,8 @@ The script finds those inputs next to this repository by default. The environmen
 | `BOM_LANE_CONFIGS` | MetalVulkan's install folder, with `vkd3d.conf` and `dxvk.conf` | `../metalvulkan/install` |
 | `BOM_SIGN_IDENTITY` | the Developer ID Application identity (`--identity`) | none: required |
 
-`--stage` names the unpacked release, `--build` the Wine build tree, and `--output` the app to write (default
-`../dist/<name>.app`).
+`--stage` names the unpacked release, `--build` the Wine build tree, `--source` the patched source (arm64, for the
+loader's Info.plist), and `--output` the app to write (default `../dist/<name>.app`).
 
 ## Build
 
@@ -87,3 +87,16 @@ and the entitlements of the x86_64 runtime's loader (`lib/wine/x86_64-unix/wine`
   everything still using it.
 - `scripts/run-probe.sh "<app>.app" <prefix> <seconds> <program.exe> [args...]` runs one program in a prefix the
   same way.
+
+## Intel
+
+`Blockintosh Wine Intel.app` is built from upstream Wine, not from a MetalSharp Wine release. On an Intel Mac, or on
+Apple silicon under Rosetta (`arch -x86_64 /bin/bash intel/scripts/...`):
+
+```bash
+intel/scripts/01-tools.sh && intel/scripts/02-deps.sh && intel/scripts/03-wine.sh && intel/scripts/04-dxvk.sh
+BOM_SIGN_IDENTITY="Developer ID Application: ..." BOM_ICON=<png> intel/scripts/05-package.sh
+```
+
+`WB` names the work folder (default `~/wine-build`) and `JOBS` the parallel jobs. [intel/README.md](../intel/README.md)
+has the details.
