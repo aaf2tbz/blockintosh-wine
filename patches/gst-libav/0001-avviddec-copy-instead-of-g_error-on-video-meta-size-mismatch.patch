@@ -1,0 +1,53 @@
+avviddec: copy the frame instead of g_error() when the video meta size differs
+
+gst_ffmpegviddec_video_frame() checks that a direct-rendering output buffer's
+video meta matches the negotiated output size and calls g_error() when it does
+not. g_error() aborts the process. Under Wine, winegstreamer's buffer pool pads
+the video meta (288 wide for a 280x560 clip), and during a drain a decoded
+frame comes back with that buffer, so Minecraft Dungeons crashes or hangs when
+its inventory video plays (BedrockOnMacOS issue #35).
+
+Treat the mismatch like the pool change just above it: log a warning, take a
+buffer for the negotiated size and copy the decoded picture into it with
+get_output_buffer(). The check is also no longer limited to builds without
+G_DISABLE_ASSERT, so a release build never sends the mismatched buffer on.
+
+Against gst-libav 1.26.7.
+
+--- a/ext/libav/gstavviddec.c
++++ b/ext/libav/gstavviddec.c
+@@ -2036,22 +2036,28 @@
+     output_frame->output_buffer = NULL;
+     *ret = get_output_buffer (ffmpegdec, output_frame);
+     gst_buffer_unref (tmp);
+-  }
+-#ifndef G_DISABLE_ASSERT
+-  else {
++  } else {
+     GstVideoMeta *vmeta =
+         gst_buffer_get_video_meta (output_frame->output_buffer);
+     if (vmeta) {
+       GstVideoInfo *info = &ffmpegdec->output_state->info;
+       if (vmeta->width != GST_VIDEO_INFO_WIDTH (info) ||
+           vmeta->height != GST_VIDEO_INFO_HEIGHT (info)) {
+-        g_error ("video meta uses %dx%d instead of %dx%d",
+-            vmeta->width, vmeta->height, GST_VIDEO_INFO_WIDTH (info),
++        /* The direct-rendering buffer was laid out for another size, as
++         * when a downstream pool (Wine's winegstreamer) pads the width.
++         * Copy the frame into a buffer for the negotiated size, as for a
++         * pool change above, rather than aborting with g_error(). */
++        GstBuffer *tmp = output_frame->output_buffer;
++        GST_WARNING_OBJECT (ffmpegdec, "direct-rendering buffer is %dx%d, "
++            "output is %dx%d: copying the frame", vmeta->width,
++            vmeta->height, GST_VIDEO_INFO_WIDTH (info),
+             GST_VIDEO_INFO_HEIGHT (info));
++        output_frame->output_buffer = NULL;
++        *ret = get_output_buffer (ffmpegdec, output_frame);
++        gst_buffer_unref (tmp);
+       }
+     }
+   }
+-#endif
+   gst_object_unref (pool);
+ 
+   if (G_UNLIKELY (*ret != GST_FLOW_OK))

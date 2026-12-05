@@ -387,6 +387,8 @@ def main():
     p.add_argument('--stage', type=Path, help='The MetalSharp Wine 12.0 release, unpacked (default per --arch)')
     p.add_argument('--build', type=Path, help="Wine build tree with the patched ntdll.so, winemac.so and imm32.dll")
     p.add_argument('--source', type=Path, help="arm64: the patched Wine source, for the loader's Info.plist (default per --arch)")
+    p.add_argument('--gst-libav', type=Path,
+                   help='libgstlibav.dylib from scripts/build-gst-libav.py (default WORK/gst-libav/<arch>)')
     p.add_argument('--icon', type=Path,
                    default=BEDROCK / 'sites/blockintosh/dist/assets/blockintosh-icon.png')
     p.add_argument('--output', type=Path, help='The app to write (default dist/<name>.app)')
@@ -416,6 +418,11 @@ def main():
     core_built = {'ntdll.so': build / 'dlls/ntdll/ntdll.so', 'winemac.so': build / 'dlls/winemac.drv/winemac.so'}
     # imm32 honours ImmDisableLegacyIME, so a macOS input method can't turn Minecraft's keys into VK_PROCESSKEY.
     ime_built = build / 'dlls/imm32' / cfg['windows'] / 'imm32.dll'
+    # gst-libav with patches/gst-libav: its video decoder copies a frame instead of aborting (g_error) when Wine's
+    # winegstreamer pool pads the video meta (Minecraft Dungeons' inventory video, BedrockOnMacOS #35).
+    gst_libav_built = args.gst_libav or WORK / 'gst-libav' / arch / 'libgstlibav.dylib'
+    if not gst_libav_built.is_file():
+        raise SystemExit(f'{gst_libav_built} is missing: run scripts/build-gst-libav.py --arch {arch} first')
     with tempfile.TemporaryDirectory(prefix='.blockintosh-wine-', dir=app.parent) as tmp:
         # work: the runtime's root (bin, lib, share, libexec), as the arm64 release and the x86_64 app's Contents lay it out
         if arch == 'arm64':
@@ -433,6 +440,10 @@ def main():
         ime = work / 'lib/wine' / cfg['windows'] / 'imm32.dll'
         original_ime = sha(ime)
         shutil.copy2(ime_built, ime)
+        gst_libav = work / 'lib/gstreamer-1.0/libgstlibav.dylib'
+        original_gst_libav = sha(gst_libav)
+        gst_libav.unlink()  # a new file, not one rewritten in place: macOS caches a dylib's signature by vnode
+        shutil.copy2(gst_libav_built, gst_libav)
 
         removals = [] if args.skip_removals else [r for r in cfg['remove'] if r not in args.keep]
         for rel in removals:
@@ -554,6 +565,9 @@ def main():
                       driverSHA256=sha(contents / unix_rel / 'winemac.so'),
                       originalCoreSHA256=original_core['ntdll.so'], originalDriverSHA256=original_core['winemac.so'],
                       imeSHA256=sha(contents / 'lib/wine' / cfg['windows'] / 'imm32.dll'), originalImeSHA256=original_ime,
+                      gstLibavPatches=sorted(p.name for p in (ROOT / 'patches/gst-libav').glob('*.patch')),
+                      gstLibavSHA256=sha(contents / 'lib/gstreamer-1.0/libgstlibav.dylib'),
+                      originalGstLibavSHA256=original_gst_libav,
                       removed=cfg['remove'] + ['share/metalsharp (except ' + ', '.join(kept) + ')'],
                       dylibsRemoved=dropped, graphicsSHA256=graphics)
         (contents / 'Resources/.blockintosh-runtime.json').write_text(json.dumps(record, indent=2) + '\n')
