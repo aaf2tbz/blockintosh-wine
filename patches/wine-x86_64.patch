@@ -819,10 +819,36 @@ index 7900958c8a6..5356c9097c6 100644
   *              macdrv_release_capture
   *
 diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
-index aa5b7c25aa6..1ac1e26cf64 100644
+index aa5b7c25aa6..94dd4edb505 100644
 --- a/dlls/winemac.drv/window.c
 +++ b/dlls/winemac.drv/window.c
-@@ -1984,6 +1984,9 @@ void macdrv_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT
+@@ -1506,6 +1506,7 @@ LRESULT macdrv_DesktopWindowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+ void macdrv_DestroyWindow(HWND hwnd)
+ {
+     struct macdrv_win_data *data;
++    CFMutableArrayRef d3dmetal_client_surfaces;
+ 
+     TRACE("%p\n", hwnd);
+ 
+@@ -1524,10 +1525,16 @@ void macdrv_DestroyWindow(HWND hwnd)
+     }
+ 
+     /* MS HACK 22435 */
+-    if (data->d3dmetal_client_surfaces) CFRelease(data->d3dmetal_client_surfaces);
++    d3dmetal_client_surfaces = data->d3dmetal_client_surfaces;
++    data->d3dmetal_client_surfaces = NULL;
+ 
+     CFDictionaryRemoveValue(win_datas, hwnd);
+     release_win_data(data);
++    /* Released without the window data lock: releasing a client surface takes win32u's surfaces lock, and a thread
++     * presenting one (client_surface_present, then the update that calls get_win_data) holds that lock while it waits
++     * for this one. A program that makes a swap chain on a window of its own and destroys it on another thread than
++     * the game's would leave both threads waiting. */
++    if (d3dmetal_client_surfaces) CFRelease(d3dmetal_client_surfaces);
+     free(data);
+ }
+ 
+@@ -1984,6 +1991,9 @@ void macdrv_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT
      if (fullscreen || fullscreen != data->fullscreen)
      {
          CGRect rect = (fullscreen && !EqualRect(&data->rects.window, &data->rects.visible)) ? cgrect_from_rect(data->rects.window) : CGRectZero;
