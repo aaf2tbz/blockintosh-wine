@@ -374,6 +374,20 @@ def sign(app, cfg, identity, profile, loaders, before_seal=None):
     base.unlink()
 
 
+def developer_id(identity):
+    """Whether identity is a Developer ID Application identity: its name, or its certificate's SHA-1 hash as
+    `security find-identity` lists it. The hash is for a Mac with two certificates of the same name (one in the
+    login keychain, one in the System keychain), where codesign refuses the name as ambiguous."""
+    if identity.startswith('Developer ID Application:'):
+        return True
+    if len(identity) != 40 or any(c not in '0123456789abcdefABCDEF' for c in identity):
+        return False
+    listed = subprocess.run(['security', 'find-identity', '-v', '-p', 'codesigning'],
+                            capture_output=True, text=True).stdout
+    return any(line.split()[1:2] == [identity.upper()] and '"Developer ID Application:' in line
+               for line in listed.splitlines())
+
+
 def remove(path):
     if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path)
@@ -401,7 +415,7 @@ def main():
     p.add_argument('--keep-metalsharp-share', action='store_true', help='Keep all of share/metalsharp (for bisecting)')
     args = p.parse_args()
     # Blockintosh runs only Developer ID signed runtimes, and FEX's cross-architecture entitlement needs the profile
-    if not (args.identity or '').startswith('Developer ID Application:'):
+    if not developer_id(args.identity or ''):
         p.error('--identity or BOM_SIGN_IDENTITY must name a Developer ID Application identity')
     if args.arch == 'arm64' and not args.profile.is_file():
         p.error(f'arm64 needs the provisioning profile with the cross-architecture entitlement: {args.profile}')
