@@ -9,18 +9,18 @@ the runtimes, for anyone working on Blockintosh or curious how it runs.
 
 ## The builds
 
-- **arm64 (FEX)**, `Blockintosh Wine.app`: Wine 11.22 for Apple silicon, running x86-64 Minecraft through FEX.
+- **arm64 (FEX)**, `Blockintosh Wine.app`: Wine 12.0-rc1 for Apple silicon, running x86-64 Minecraft through FEX.
   - **DirectX 12 ray tracing** (Minecraft's Ray Traced mode and RTX resource packs) on
     [MetalVulkan](https://github.com/metalsharp/MetalVulkan)'s VKD3D / DXVK lane: VKD3D-Proton for Direct3D
     12, DXVK for Direct3D 11 down to 3, on MoltenVK.
   - **DLSS** through MetalFX's temporal scaler, at the scale `METALSHARP_DLSS_SCALE` names (Performance,
     Balanced, Quality, ...), on the VKD3D lane and on Mullion.
-  - Mullion 6336fc32 (LLVM 23, its performance switches on) and WineMetalGL 4.5.0.
-- **x86_64 (Rosetta)**, `Blockintosh Wine x86_64.app`: MetalSharp Wine's x86_64 Wine 11.22 under Rosetta 2.
+  - Mullion 9d73e8ae (LLVM 23, its performance switches on) and WineMetalGL 4.6.0.
+- **x86_64 (Rosetta)**, `Blockintosh Wine x86_64.app`: MetalSharp Wine's x86_64 Wine 12.0-rc1 under Rosetta 2.
   - **D3DMetal**: Apple's Direct3D 12 and 11 from Game Porting Toolkit 3.0 and 4.0 beta 3, unmodified and
     Apple-signed, with Apple's `nvngx-on-metalfx` for DLSS.
-  - Mullion 6336fc32 (Direct3D 12, 11 and 10, with ray tracing and DLSS on MetalFX), the VKD3D / DXVK lane
-    (MetalVulkan, Direct3D 12 down to 3) and WineMetalGL 4.5.0.
+  - Mullion 9d73e8ae (Direct3D 12, 11 and 10, with ray tracing and DLSS on MetalFX), the VKD3D / DXVK lane
+    (MetalVulkan, Direct3D 12 down to 3) and WineMetalGL 4.6.0.
 - **Intel (experimental)**, `Blockintosh Wine Intel.app`: for Intel Macs, which the two builds above can't run on.
   It is not MetalSharp Wine: upstream Wine 11.20 with DXVK 3.1.1 patched for MoltenVK, SDL2 for controllers, and
   Minecraft's Direct3D 11 renderer. macOS 10.15 or later. A Direct3D 12 lane (VKD3D-Proton on MetalVulkan's
@@ -34,7 +34,8 @@ macOS 26.4 or later. The x86_64 build needs Rosetta 2.
 
 | Release | Base | Graphics | Blockintosh |
 |---|---|---|---|
-| [7.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v7.0) (latest) | MetalSharp Wine 12.0; Intel: Wine 11.20 + DXVK 3.1.1 + VKD3D-Proton | MetalVulkan f11586d1, Mullion 6336fc32, WineMetalGL 4.5.0 | |
+| [8.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v8.0) (latest) | MetalSharp Wine 14.0; Intel: as 7.0 | MetalVulkan 8.1, Mullion 9d73e8ae, WineMetalGL 4.6.0 | |
+| [7.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v7.0) | MetalSharp Wine 12.0; Intel: Wine 11.20 + DXVK 3.1.1 + VKD3D-Proton | MetalVulkan f11586d1, Mullion 6336fc32, WineMetalGL 4.5.0 | |
 | [6.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v6.0) | MetalSharp Wine 11.0 | MetalVulkan 7.0, Mullion e2c7adc1, WineMetalGL 4.1.0 | |
 | [5.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v5.0) | MetalSharp Wine 9.0 | MetalVulkan 7.0, Mullion 2a311095, WineMetalGL 4.1.0 | |
 | [4.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v4.0) | MetalSharp Wine 8.0 | VKD3D-Proton-MacOS 6.0, Mullion alpha 4 (f62d816a), WineMetalGL 4.0.0 | |
