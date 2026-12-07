@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Build Blockintosh Wine (VERSION below): Blockintosh's patched MetalSharp Wine 12.0, cut down to what Minecraft Bedrock
+"""Build Blockintosh Wine (VERSION below): Blockintosh's patched MetalSharp Wine 14.0, cut down to what Minecraft Bedrock
 needs, stripped of debug info, with the Blockintosh icon, signed locally. Two builds:
 
---arch arm64 (default): `Blockintosh Wine.app`, Wine 11.22 for Apple silicon with x86 code run by FEX. Input is
-  the metalsharp-wine-12.0-arm64 release (the relocatable tar.xz), with ntdll.so, winemac.so and imm32.dll built from
-  MetalSharp Wine's src/wine (4f465538783) with patches/wine.patch (BedrockOnMacOS patches/metalsharp5 0001 and
+--arch arm64 (default): `Blockintosh Wine.app`, Wine 12.0-rc1 for Apple silicon with x86 code run by FEX. Input is
+  the metalsharp-wine-14.0-arm64 release (the relocatable tar.xz), with ntdll.so, winemac.so and imm32.dll built from
+  MetalSharp Wine's src/wine (1d67b2fac5e) with patches/wine.patch (BedrockOnMacOS patches/metalsharp5 0001 and
   0002, patches/0001-default-vkd3d-feature-level-12_2.patch and the version string) swapped in. Graphics, as
-  MetalSharp Wine 12.0 ships them: MetalVulkan f11586d1's one VKD3D / DXVK lane (VKD3D-Proton for D3D12, DXVK for D3D11
-  down to D3D3, MoltenVK and Metal Shader Converter), Mullion 6336fc32 (LLVM 23) and WineMetalGL 4.5.0. The lane's own NGX
+  MetalSharp Wine 14.0 ships them: MetalVulkan 8.1's one VKD3D / DXVK lane (VKD3D-Proton for D3D12, DXVK for D3D11
+  down to D3D3, MoltenVK and Metal Shader Converter), Mullion 9d73e8ae (LLVM 23) and WineMetalGL 4.6.0. The lane's own NGX
   core and NVAPI (DLSS on MetalFX) are in the release's lib/vkd3d-proton; the build checks nvngx.dll's signature
   against the Mullion NGX certificate (LANE_NGX).
 
---arch x86_64: `Blockintosh Wine x86_64.app`, MetalSharp's x86_64 Wine 11.22 (WineForge) under Rosetta 2.
-  Input is the MetalSharp-Wine-x86_64.app of the MetalSharp-Wine-12.0-x86_64.zip release, with ntdll.so,
-  winemac.so and imm32.dll built from that source (03d6b73c8c) with patches/wine-x86_64.patch (the same Blockintosh
+--arch x86_64: `Blockintosh Wine x86_64.app`, MetalSharp's x86_64 Wine 12.0-rc1 (WineForge) under Rosetta 2.
+  Input is the MetalSharp-Wine-x86_64.app of the MetalSharp-Wine-14.0-x86_64.zip release, with ntdll.so,
+  winemac.so and imm32.dll built from that source (8f94e61655) with patches/wine-x86_64.patch (the same Blockintosh
   changes, ported) swapped in. Graphics: Apple's D3DMetal (Game Porting Toolkit 3.0 and 4.0 beta 3, unmodified and
-  Apple-signed), Mullion 6336fc32, the VKD3D / DXVK lane (MetalVulkan f11586d1, D3D12 down to D3D3, with DLSS on
-  MetalFX) and WineMetalGL 4.5.0.
+  Apple-signed), Mullion 9d73e8ae, the VKD3D / DXVK lane (MetalVulkan 8.1, D3D12 down to D3D3, with DLSS on
+  MetalFX) and WineMetalGL 4.6.0.
 
 What MetalSharp Wine adds for other programs is left out of both: Zink and KosmicKrisp (the SharpGL_Switch and
 SharpVK_Switch drivers), MetalVR, and the WebView2 installer.
@@ -51,7 +51,7 @@ BEDROCK = Path(os.environ.get('BOM_BEDROCK', WORK / 'BedrockOnMacOS'))
 STRIP = {'arm64': next(iter(sorted(METALSHARP_WINE.glob('toolchain/llvm-mingw-*/bin/llvm-strip'))),
                       METALSHARP_WINE / 'toolchain/llvm-mingw/bin/llvm-strip'),
          'x86_64': Path(shutil.which('x86_64-w64-mingw32-strip') or '/opt/homebrew/bin/x86_64-w64-mingw32-strip')}
-VERSION = '7.0'
+VERSION = '8.0'
 ICON = 'Blockintosh-Wine'
 # The lanes' settings files for DLSS, ray tracing and MetalFX experiments: VKD3D-Proton's vkd3d.conf and its
 # DXGI/D3D11 side's dxvk.conf (MetalVulkan's install files), put next to mullion.conf.
@@ -63,16 +63,16 @@ LANE_CONFIG_SOURCE = Path(os.environ.get('BOM_LANE_CONFIGS', WORK / 'metalvulkan
 # missing or unsigned.
 LANE_NGX = Path(os.environ.get('BOM_LANE_NGX', METALSHARP_WINE / 'src/metalvulkan/ngx/signing'))
 BASE = {
-    'metalsharpVersion': '12.0',
-    'sourceCommit': '07378c6111c0e8496406a1d8b817a8bec4c77853',
-    'release': 'https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v12.0',
-    'mullionCommit': '6336fc32689f2c12a45cbdbfc53ae2b4b9c24de2',
+    'metalsharpVersion': '14.0',
+    'sourceCommit': '320b7056ff2014e2ac43bcd852eae4b207a35b32',
+    'release': 'https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v14.0',
+    'mullionCommit': '9d73e8ae1117ef853091df03e5d7b22762b171dd',
     # MetalVulkan (VKD3D-Proton-MacOS, renamed, with DXVK-MacOS in it): the VKD3D / DXVK lane
-    'vkd3dCommit': 'f11586d1121b6fad84db1fab2fcc0c1d2b0f5a5f',
-    'vkd3dVersion': 'f11586d1',
-    'metalvulkanCommit': 'f11586d1121b6fad84db1fab2fcc0c1d2b0f5a5f',
-    'metalvulkanVersion': 'f11586d1',
-    'winemetalglCommit': '2070da2a51538a4a2f414de4f71101b1bba01624',
+    'vkd3dCommit': '5744f9fb15aa09490fdbac87fac1d219222af19f',
+    'vkd3dVersion': '8.1',
+    'metalvulkanCommit': '5744f9fb15aa09490fdbac87fac1d219222af19f',
+    'metalvulkanVersion': '8.1',
+    'winemetalglCommit': '82d0177adad2a53c7372793c81d75988b417fb9e',
 }
 
 # What each build removes. Everything here is either for other programs (Steam, .NET, Unity, FNA/XNA, web pages,
@@ -84,15 +84,15 @@ ARCHES = {
         'bundle_id': 'com.metalsharp.wine',
         'unix': 'aarch64-unix',
         'windows': 'aarch64-windows',
-        'wine_version': '11.22',
-        'stage': WORK / 'stage/metalsharp-wine-12.0-arm64',
-        'build': WORK / 'build/wine-driver-12.0',
-        'source': WORK / 'src/wine-12.0',
+        'wine_version': '12.0-rc1',
+        'stage': WORK / 'stage/metalsharp-wine-14.0-arm64',
+        'build': WORK / 'build/wine-driver-14.0',
+        'source': WORK / 'src/wine-14.0',
         'patch': 'patches/wine.patch',
-        'record': {**BASE, 'wineCommit': '4f4655387839a5b8995f994fe863ab0e9e6089a2',
+        'record': {**BASE, 'wineCommit': '1d67b2fac5e023b78b241ff006fe30db9dec9638',
                    'fexCommit': '91e29acefa53db44869bbcc0fc60ed43dfb83a51',
-                   'archive': 'metalsharp-wine-12.0-arm64.tar.xz',
-                   'archiveSHA256': '2ba855516a667b3ef467b7761a1b9579b8bb3ef871db04dbf21dd0399586fae4'},
+                   'archive': 'metalsharp-wine-14.0-arm64.tar.xz',
+                   'archiveSHA256': '560c0be71a5ff610ed53a08a59d95e6d8e10ae33b0381f8571c08ad0548df17a'},
         'remove': [
             'include',                                   # C headers for building against Wine
             'share/man', 'share/doc',
@@ -138,14 +138,14 @@ ARCHES = {
         'bundle_id': 'com.metalsharp.wine.x86_64',
         'unix': 'x86_64-unix',
         'windows': 'x86_64-windows',
-        'wine_version': '11.22',
-        'stage': WORK / 'stage/metalsharp-wine-12.0-x86_64/MetalSharp-Wine-x86_64.app',
-        'build': WORK / 'build/wine-x86_64-12.0',
-        'source': WORK / 'src/wine-x86_64-12.0',
+        'wine_version': '12.0-rc1',
+        'stage': WORK / 'stage/metalsharp-wine-14.0-x86_64/MetalSharp-Wine-x86_64.app',
+        'build': WORK / 'build/wine-x86_64-14.0',
+        'source': WORK / 'src/wine-x86_64-14.0',
         'patch': 'patches/wine-x86_64.patch',
-        'record': {**BASE, 'wineCommit': '03d6b73c8c799ca1b8cf42e98f509c369f264758',
-                   'archive': 'MetalSharp-Wine-12.0-x86_64.zip',
-                   'archiveSHA256': 'e52e26f08057c6181454b6105dee6ad74e9e38ec5377ebf00ae52033ff4e22c5',
+        'record': {**BASE, 'wineCommit': '8f94e616550e3b4321f255f702e89fd5044dd858',
+                   'archive': 'MetalSharp-Wine-14.0-x86_64.zip',
+                   'archiveSHA256': 'f0782fb3b81eb95a6fac3f1fd260b8ab4141e5b372b420869631cac7e4ed5ebe',
                    'd3dmetal': {'gptk3': 'share/metalsharp/runtime/d3dmetal-gptk3',
                                 'gptk4-beta3': 'share/metalsharp/runtime/d3dmetal-gptk4-beta3'}},
         'remove': [
@@ -398,7 +398,7 @@ def remove(path):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--arch', choices=sorted(ARCHES), default='arm64')
-    p.add_argument('--stage', type=Path, help='The MetalSharp Wine 12.0 release, unpacked (default per --arch)')
+    p.add_argument('--stage', type=Path, help='The MetalSharp Wine 14.0 release, unpacked (default per --arch)')
     p.add_argument('--build', type=Path, help="Wine build tree with the patched ntdll.so, winemac.so and imm32.dll")
     p.add_argument('--source', type=Path, help="arm64: the patched Wine source, for the loader's Info.plist (default per --arch)")
     p.add_argument('--gst-libav', type=Path,

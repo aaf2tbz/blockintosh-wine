@@ -2,6 +2,29 @@
 
 What each Blockintosh Wine release changed from the one before. The [releases](https://github.com/aaf2tbz/blockintosh-wine/releases) have the downloads.
 
+## 8.0, from 7.0
+
+- **Base**: MetalSharp Wine 14.0 (12.0 before). See the
+  [MetalSharp Wine 14.0 notes](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v14.0). For Minecraft:
+  - **Wine 12.0-rc1 on both builds** (11.22 before).
+  - **Hardware video decoding**: GStreamer's VideoToolbox decoder (`vtdec`) now takes H.264, HEVC, MPEG-2, JPEG and
+    ProRes; VP9 and AV1 stay on FFmpeg. `GST_PLUGIN_FEATURE_RANK` turns it off. The patched gst-libav
+    (`patches/gst-libav`) is still built in: GStreamer is still 1.26.7, and FFmpeg's decoders still handle the
+    formats VideoToolbox doesn't, and any stream when `vtdec` is ranked down.
+  - **Mullion 9d73e8ae** (from 6336fc32): DLSS scaler caching, among other fixes.
+  - **MetalVulkan 8.1** (from f11586d1) and **WineMetalGL 4.6.0** (from 4.5.0): WineMetalGL's fixes include
+    Minecraft shader detection, a shader cache for D3DMetal and pipeline cache pruning.
+  - FEX is unchanged (91e29ace).
+- **Wine** (`patches/wine.patch`, `patches/wine-x86_64.patch`): the same Blockintosh changes on 14.0's sources,
+  including 7.0's later fixes (the x86_64 D3DMetal surfaces deadlock). 14.0 adds trace lines to `winemac`'s
+  `toggleFullScreen:` and `windowWillEnterFullScreen:`; Blockintosh's hunks there were merged around them, with no
+  change to what they do. The build string is `wine-12.0-rc1 (Blockintosh Wine 8.0)`.
+- **To test** on top of the usual: 14.0's letterboxed virtual desktop (`WINEMAC_DESKTOP_FRAME`,
+  `WINE_DESKTOP_SIZE`) touches the same `winemac` full-screen code as Blockintosh's patches, so check window,
+  full-screen and mouse behaviour on both builds; and in-game video (Minecraft Dungeons' inventory video,
+  BedrockOnMacOS #35) now that H.264 goes to VideoToolbox.
+- **Intel**: unchanged from 7.0.
+
 ## 7.0, from 6.0
 
 - **Base**: MetalSharp Wine 12.0 (11.0 before). See the
