@@ -34,7 +34,8 @@ macOS 26.4 or later. The x86_64 build needs Rosetta 2.
 
 | Release | Base | Graphics | Blockintosh |
 |---|---|---|---|
-| [8.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v8.0) (latest) | MetalSharp Wine 14.0; Intel: as 7.0 | MetalVulkan 8.1, Mullion 9d73e8ae, WineMetalGL 4.6.0 | |
+| [8.1](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v8.1) (latest) | MetalSharp Wine 14.0; Intel: as 7.0 | as 8.0 | Raw mouse motion from a trackpad's own deltas |
+| [8.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v8.0) | MetalSharp Wine 14.0; Intel: as 7.0 | MetalVulkan 8.1, Mullion 9d73e8ae, WineMetalGL 4.6.0 | |
 | [7.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v7.0) | MetalSharp Wine 12.0; Intel: Wine 11.20 + DXVK 3.1.1 + VKD3D-Proton | MetalVulkan f11586d1, Mullion 6336fc32, WineMetalGL 4.5.0 | |
 | [6.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v6.0) | MetalSharp Wine 11.0 | MetalVulkan 7.0, Mullion e2c7adc1, WineMetalGL 4.1.0 | |
 | [5.0](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v5.0) | MetalSharp Wine 9.0 | MetalVulkan 7.0, Mullion 2a311095, WineMetalGL 4.1.0 | |

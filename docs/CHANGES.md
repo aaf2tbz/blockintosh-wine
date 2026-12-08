@@ -2,14 +2,15 @@
 
 What each Blockintosh Wine release changed from the one before. The [releases](https://github.com/aaf2tbz/blockintosh-wine/releases) have the downloads.
 
-## Unreleased, from 8.0
+## 8.1, from 8.0
 
 - **Camera jiggle on a trackpad** (`patches/wine.patch`, `patches/wine-x86_64.patch`, `winemac`): raw mouse motion
   (`WM_INPUT`, which Minecraft reads through GameInput) now comes from the pointing device's own deltas when no
   `GCMouse` supplies it. A trackpad is not a `GCMouse`, so its raw motion used to be worked out from cursor positions:
   when the game re-centred the cursor, moves from before the warp were dropped and one already on its way was
   measured from the new centre. The cursor events now carry no raw motion at all, as with a `GCMouse`.
-  - Not yet tested in the game.
+  - Built and checked to start; not yet tested in the game on a trackpad.
+- Everything else is 8.0's: the same MetalSharp Wine 14.0 base, graphics and FEX. The Intel build is still 7.0's app.
 
 ## 8.0, from 7.0
 
