@@ -1,10 +1,10 @@
 diff --git a/BLOCKINTOSH_VERSION b/BLOCKINTOSH_VERSION
 new file mode 100644
-index 00000000..cc40bca6
+index 00000000..b8eb0263
 --- /dev/null
 +++ b/BLOCKINTOSH_VERSION
 @@ -0,0 +1 @@
-+8.0
++8.1
 diff --git a/configure b/configure
 index fbef54f3..0c8403d1 100755
 --- a/configure
@@ -147,10 +147,23 @@ index 29933f25..c075e9be 100644
      {
          if (parent || (backend && *backend)) strcpy( launched_by, "none" );
 diff --git a/dlls/winemac.drv/cocoa_app.h b/dlls/winemac.drv/cocoa_app.h
-index cf751255..2c807964 100644
+index cf751255..f7c0f620 100644
 --- a/dlls/winemac.drv/cocoa_app.h
 +++ b/dlls/winemac.drv/cocoa_app.h
-@@ -77,6 +77,8 @@ @interface WineApplicationController : NSObject <NSApplicationDelegate>
+@@ -69,6 +69,12 @@ @interface WineApplicationController : NSObject <NSApplicationDelegate>
+     WineWindow* mouseCaptureWindow;
+     BOOL forceNextMouseMoveAbsolute;
+     double mouseMoveDeltaX, mouseMoveDeltaY;
++
++    /* Blockintosh: raw (WM_INPUT) motion from NSEvent deltas when no GCMouse supplies it. */
++    double rawMotionRemainderX, rawMotionRemainderY;
++    BOOL rawWarpPending;
++    CGPoint rawWarpTo;
++    NSTimeInterval rawWarpTimeBefore, rawWarpTimeAfter;
+     NSUInteger unmatchedMouseDowns;
+ 
+     NSTimeInterval lastScrollTime;
+@@ -77,6 +83,8 @@ @interface WineApplicationController : NSObject <NSApplicationDelegate>
      NSMutableDictionary* originalDisplayModes;
      NSMutableDictionary* latentDisplayModes;
      BOOL displaysCapturedForFullscreen;
@@ -160,7 +173,7 @@ index cf751255..2c807964 100644
      NSArray*    cursorFrames;
      int         cursorFrame;
 diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
-index 67851ad2..3d566ce8 100644
+index 67851ad2..3de04783 100644
 --- a/dlls/winemac.drv/cocoa_app.m
 +++ b/dlls/winemac.drv/cocoa_app.m
 @@ -468,7 +468,9 @@ - (void) dealloc
@@ -225,7 +238,111 @@ index 67851ad2..3d566ce8 100644
          if (capture_displays_for_fullscreen && [NSApp isActive])
          {
              BOOL anyFullscreen = FALSE;
-@@ -2550,6 +2587,8 @@ - (void)applicationDidResignActive:(NSNotification *)notification
+@@ -1420,6 +1457,8 @@ - (BOOL) setCursorPosition:(CGPoint)pos
+             // the local events suppression interval to 0 for the warp.  That's
+             // deprecated, but I'm not aware of any other way.  For good
+             // measure, we do both.
++            NSTimeInterval timeBeforeWarp = [[NSProcessInfo processInfo] systemUptime];
++
+             CGSetLocalEventsSuppressionInterval(0);
+             ret = (CGWarpMouseCursorPosition(pos) == kCGErrorSuccess);
+             CGSetLocalEventsSuppressionInterval(0.25);
+@@ -1427,6 +1466,11 @@ - (BOOL) setCursorPosition:(CGPoint)pos
+             {
+                 lastSetCursorPositionTime = [[NSProcessInfo processInfo] systemUptime];
+ 
++                rawWarpPending = TRUE;
++                rawWarpTo = pos;
++                rawWarpTimeBefore = timeBeforeWarp;
++                rawWarpTimeAfter = lastSetCursorPositionTime;
++
+                 CGAssociateMouseAndMouseCursorPosition(true);
+             }
+         }
+@@ -1581,11 +1625,82 @@ - (void) handleWindowDrag:(WineWindow*)window begin:(BOOL)begin
+         macdrv_release_event(event);
+     }
+ 
++    /* Blockintosh: raw (WM_INPUT) motion for a pointing device that is not a GCMouse (a trackpad).
++     *
++     * Without a GCMouse, raw motion used to be what the server made of the cooked events: the
++     * event's cursor position minus the server's.  A game that re-centres the cursor for mouse
++     * look broke that: moves from before the warp were discarded (motion lost), and one already
++     * on its way was measured from the new centre (motion counted too large).  The camera
++     * jiggled.  Send the device's own deltas instead, as the GCMouse path does, and leave the
++     * cooked events to the cursor.
++     *
++     * A warp shows up in the delta of the first event after it.  That event's motion is taken
++     * from its location instead, which is the warp's target plus what the device has moved
++     * since.  An event stamped while the warp was being made could be either side of it: of
++     * the two readings, the one that is wrong is off by the whole jump, so take the smaller. */
++    - (void) postRawMotionForEvent:(NSEvent*)anEvent
++    {
++        WineWindow* window;
++        macdrv_event* event;
++        double scale = retina_on ? 2 : 1;
++        double deltaX = [anEvent deltaX];
++        double deltaY = [anEvent deltaY];
++        int x, y;
++
++        if (macdrv_gcmouse_input_active())
++        {
++            rawWarpPending = FALSE;
++            rawMotionRemainderX = rawMotionRemainderY = 0;
++            return;
++        }
++
++        if (rawWarpPending && [anEvent timestamp] >= rawWarpTimeBefore)
++        {
++            CGPoint location = CGEventGetLocation([anEvent CGEvent]);
++            double sinceWarpX = location.x - rawWarpTo.x;
++            double sinceWarpY = location.y - rawWarpTo.y;
++
++            if ([anEvent timestamp] > rawWarpTimeAfter)
++            {
++                deltaX = sinceWarpX;
++                deltaY = sinceWarpY;
++                rawWarpPending = FALSE;
++            }
++            else if (fabs(sinceWarpX) + fabs(sinceWarpY) < fabs(deltaX) + fabs(deltaY))
++            {
++                deltaX = sinceWarpX;
++                deltaY = sinceWarpY;
++                rawWarpPending = FALSE;
++            }
++        }
++
++        /* deltaY is already flipped */
++        rawMotionRemainderX += deltaX * scale;
++        rawMotionRemainderY += deltaY * scale;
++        x = (int)rawMotionRemainderX;
++        y = (int)rawMotionRemainderY;
++        if (!x && !y) return;
++        rawMotionRemainderX -= x;
++        rawMotionRemainderY -= y;
++
++        window = mouseCaptureWindow ?: [self frontWineWindow];
++        if (![window isKindOfClass:[WineWindow class]]) return;
++
++        event = macdrv_create_event(MOUSE_MOVED_RAW, window);
++        event->mouse_moved.x = x;
++        event->mouse_moved.y = y;
++        event->mouse_moved.time_ms = [self ticksForEventTime:[anEvent timestamp]];
++        [window.queue postEvent:event];
++        macdrv_release_event(event);
++    }
++
+     - (void) handleMouseMove:(NSEvent*)anEvent
+     {
+         WineWindow* targetWindow;
+         BOOL drag = [anEvent type] != NSEventTypeMouseMoved;
+ 
++        [self postRawMotionForEvent:anEvent];
++
+         if ([windowsBeingDragged count])
+             targetWindow = nil;
+         else if (mouseCaptureWindow)
+@@ -2550,6 +2665,8 @@ - (void)applicationDidResignActive:(NSNotification *)notification
          macdrv_release_event(event);
  
          [self releaseMouseCapture];
@@ -764,24 +881,24 @@ index 2f2b141d..927e9899 100644
  
      if (appkey) NtClose(appkey);
 diff --git a/dlls/winemac.drv/mouse.c b/dlls/winemac.drv/mouse.c
-index 7900958c..5356c909 100644
+index 7900958c..6b7ff0fd 100644
 --- a/dlls/winemac.drv/mouse.c
 +++ b/dlls/winemac.drv/mouse.c
-@@ -137,7 +137,12 @@ static void send_mouse_input(HWND hwnd, WineWindow *cocoa_window, UINT flags, in
+@@ -136,8 +136,11 @@ static void send_mouse_input(HWND hwnd, WineWindow *cocoa_window, UINT flags, in
+     input.mi.time           = time;
      input.mi.dwExtraInfo    = 0;
  
-     /* GCMouse provides WM_INPUT movement; keep NSEvents for legacy cursor updates without duplicating it. */
+-    /* GCMouse provides WM_INPUT movement; keep NSEvents for legacy cursor updates without duplicating it. */
 -    NtUserSendHardwareInput(hwnd, macdrv_gcmouse_input_active() ? SEND_HWMSG_RAWINPUT : 0, &input, 0);
-+    /* Wine 11.20 carries raw deltas separately. Buttons/wheels contain only
-+     * cooked cursor coordinates: send their raw event with zero movement,
-+     * including when GCMouse is disabled, to avoid a camera jump on click. */
-+    NtUserSendHardwareInput(hwnd, (macdrv_gcmouse_input_active() ||
-+                           (flags & ~(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE_NOCOALESCE)))
-+                           ? SEND_HWMSG_RAWINPUT : 0, &input, 0);
++    /* WM_INPUT movement comes as MOUSE_MOVED_RAW events, from GCMouse or, without one (a trackpad),
++     * from the NSEvents' own deltas (Blockintosh: -[WineApplicationController postRawMotionForEvent:]).
++     * These events carry only cooked cursor coordinates: they update the cursor, and their raw
++     * event has zero movement, so that neither a cursor warp nor a click moves the camera. */
++    NtUserSendHardwareInput(hwnd, SEND_HWMSG_RAWINPUT, &input, 0);
  }
  
  
-@@ -1004,6 +1009,44 @@ void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event)
+@@ -1004,6 +1007,44 @@ void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event)
  }
  
  
