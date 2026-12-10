@@ -2,6 +2,19 @@
 
 What each Blockintosh Wine release changed from the one before. The [releases](https://github.com/aaf2tbz/blockintosh-wine/releases) have the downloads.
 
+## 8.2, from 8.1
+
+- **Shift + mouse wheel** (`patches/wine.patch`, `patches/wine-x86_64.patch`, `winemac`): macOS turns a mouse
+  wheel's vertical scroll into a horizontal one while Shift is held, so Windows programs got `WM_MOUSEHWHEEL` and
+  Minecraft's hotbar didn't scroll while sneaking. A wheel without a gesture phase now stays vertical with Shift
+  held, as on Windows (`WM_MOUSEWHEEL` with `MK_SHIFT`). A trackpad's or Magic Mouse's sideways scroll is unchanged.
+- **Clicks below the pointer after starting in full screen** (`winemac`): `windowDidEnterFullScreen:` now always
+  sends Windows the frame AppKit settled on. On a display with a camera housing, full screen puts the window below
+  the housing; Windows kept it at the screen's top, so every click landed below the pointer until full screen was
+  toggled.
+- Both built for arm64 and x86_64; the Shift + wheel change was not yet tested by hand with a mouse.
+- Everything else is 8.1's.
+
 ## 8.1, from 8.0
 
 - **Camera jiggle on a trackpad** (`patches/wine.patch`, `patches/wine-x86_64.patch`, `winemac`): raw mouse motion

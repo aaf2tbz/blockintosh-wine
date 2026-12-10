@@ -187,7 +187,7 @@ index c92e5527..ccd614c2 100644
      NSArray*    cursorFrames;
      int         cursorFrame;
 diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
-index 66b170aa..d79e5024 100644
+index 66b170aa..01e64065 100644
 --- a/dlls/winemac.drv/cocoa_app.m
 +++ b/dlls/winemac.drv/cocoa_app.m
 @@ -467,7 +467,9 @@ - (void) dealloc
@@ -356,7 +356,26 @@ index 66b170aa..d79e5024 100644
          if ([windowsBeingDragged count])
              targetWindow = nil;
          else if (mouseCaptureWindow)
-@@ -2552,6 +2667,8 @@ - (void)applicationDidResignActive:(NSNotification *)notification
+@@ -1953,6 +2068,18 @@ - (void) handleScrollWheel:(NSEvent*)theEvent
+                     y = pixelsPerLine * [theEvent deltaY];
+                 }
+ 
++                /* Blockintosh: macOS turns a mouse wheel's vertical scroll into a horizontal one
++                   while Shift is held.  Windows doesn't: Shift+wheel is still WM_MOUSEWHEEL, with
++                   MK_SHIFT, which is what games bind (Minecraft scrolls its hotbar with it).  Mac
++                   right is negative, as is Windows down, so the value carries over.  A trackpad or
++                   Magic Mouse gesture has a phase; its sideways scroll stays sideways. */
++                if (([theEvent modifierFlags] & NSEventModifierFlagShift) && !y && x &&
++                    [theEvent phase] == NSEventPhaseNone && [theEvent momentumPhase] == NSEventPhaseNone)
++                {
++                    y = x;
++                    x = 0;
++                }
++
+                 /* Mac: negative is right or down, positive is left or up.
+                    Win32: negative is left or down, positive is right or up.
+                    So, negate the X scroll value to translate. */
+@@ -2552,6 +2679,8 @@ - (void)applicationDidResignActive:(NSNotification *)notification
          }
  
          [self releaseMouseCapture];
@@ -401,7 +420,7 @@ index 288f0fd8..f5d76113 100644
      - (void) postKeyEvent:(NSEvent *)theEvent;
      - (void) postBroughtForwardEvent;
 diff --git a/dlls/winemac.drv/cocoa_window.m b/dlls/winemac.drv/cocoa_window.m
-index 7907b502..cc4221d6 100644
+index 7907b502..801549cf 100644
 --- a/dlls/winemac.drv/cocoa_window.m
 +++ b/dlls/winemac.drv/cocoa_window.m
 @@ -393,6 +393,169 @@ - (NSFocusRingType) focusRingType
@@ -694,16 +713,25 @@ index 7907b502..cc4221d6 100644
      - (NSSize) window:(NSWindow*)window willUseFullScreenContentSize:(NSSize)proposedSize
      {
          TRACE("win %p/%p size (%g,%g)\n", self.hwnd, self, proposedSize.width, proposedSize.height);
-@@ -2937,6 +3137,8 @@ - (void) windowDidEnterFullScreen:(NSNotification*)notification
+@@ -2937,9 +3137,14 @@ - (void) windowDidEnterFullScreen:(NSNotification*)notification
          enteringFullScreen = FALSE;
          enteredFullScreenTime = [[NSProcessInfo processInfo] systemUptime];
          macdrv_cocoa_fullscreen_transition(self, YES, YES, NO);
+-        /* Native activation can reset clipping without changing Win32 geometry. */
+-        if (macdrv_cocoa_fullscreen_managed(self))
+-            [self postWindowFrameChanged:self.frame fullscreen:TRUE resizing:FALSE skipSizeMove:TRUE];
 +        [self updateFullscreen];
 +        [[WineApplicationController sharedController] adjustWindowLevels];
-         /* Native activation can reset clipping without changing Win32 geometry. */
-         if (macdrv_cocoa_fullscreen_managed(self))
-             [self postWindowFrameChanged:self.frame fullscreen:TRUE resizing:FALSE skipSizeMove:TRUE];
-@@ -2949,6 +3151,7 @@ - (void) windowDidExitFullScreen:(NSNotification*)notification
++        /* Native activation can reset clipping without changing Win32 geometry.
++         * Blockintosh: always send the frame AppKit settled on, so that Windows has the window where
++         * it is shown.  On a display with a camera housing that is below the housing, not at the
++         * screen's top; a window Windows places higher than it is shown takes every click below
++         * the pointer. */
++        [self postWindowFrameChanged:self.frame fullscreen:TRUE resizing:FALSE skipSizeMove:TRUE];
+         if (pendingOrderOut)
+             [self doOrderOut];
+     }
+@@ -2949,6 +3154,7 @@ - (void) windowDidExitFullScreen:(NSNotification*)notification
          TRACE("win %p/%p\n", self.hwnd, self);
  
          exitingFullScreen = FALSE;
@@ -711,7 +739,7 @@ index 7907b502..cc4221d6 100644
          [self setFrameAndWineFrame:nonFullscreenFrame];
          [self windowDidResize:nil];
          macdrv_cocoa_fullscreen_transition(self, NO, YES, NO);
-@@ -2963,6 +3166,9 @@ - (void) windowDidFailToEnterFullScreen:(NSWindow*)window
+@@ -2963,6 +3169,9 @@ - (void) windowDidFailToEnterFullScreen:(NSWindow*)window
          enteringFullScreen = FALSE;
          enteredFullScreenTime = 0;
          macdrv_cocoa_fullscreen_transition(self, YES, YES, YES);
@@ -721,7 +749,7 @@ index 7907b502..cc4221d6 100644
          if (pendingOrderOut)
              [self doOrderOut];
      }
-@@ -3099,9 +3305,11 @@ - (void) windowWillEnterFullScreen:(NSNotification*)notification
+@@ -3099,9 +3308,11 @@ - (void) windowWillEnterFullScreen:(NSNotification*)notification
      {
          TRACE("win %p/%p\n", self.hwnd, self);
  
@@ -734,7 +762,7 @@ index 7907b502..cc4221d6 100644
      }
  
      - (void) windowWillExitFullScreen:(NSNotification*)notification
-@@ -3113,12 +3321,6 @@ - (void) windowWillExitFullScreen:(NSNotification*)notification
+@@ -3113,12 +3324,6 @@ - (void) windowWillExitFullScreen:(NSNotification*)notification
          [self postWindowFrameChanged:nonFullscreenFrame fullscreen:FALSE resizing:FALSE skipSizeMove:FALSE];
      }
  
@@ -747,7 +775,7 @@ index 7907b502..cc4221d6 100644
      - (void)windowWillMiniaturize:(NSNotification *)notification
      {
          TRACE("win %p/%p\n", self.hwnd, self);
-@@ -3637,7 +3839,7 @@ void macdrv_set_window_mask(WineWindow *window, CGRect rect)
+@@ -3637,7 +3842,7 @@ void macdrv_set_window_mask(WineWindow *window, CGRect rect)
  @autoreleasepool
  {
      OnMainThread(^{
@@ -756,7 +784,7 @@ index 7907b502..cc4221d6 100644
      });
  }
  }
-@@ -4015,7 +4217,7 @@ - (instancetype) initWithHwnd:(void*)newHwnd bounds:(CGRect)bounds
+@@ -4015,7 +4220,7 @@ - (instancetype) initWithHwnd:(void*)newHwnd bounds:(CGRect)bounds
          return nil;
      }
  
