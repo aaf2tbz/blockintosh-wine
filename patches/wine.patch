@@ -1,12 +1,5 @@
-diff --git a/BLOCKINTOSH_VERSION b/BLOCKINTOSH_VERSION
-new file mode 100644
-index 00000000000..e0ea36feef6
---- /dev/null
-+++ b/BLOCKINTOSH_VERSION
-@@ -0,0 +1 @@
-+6.0
 diff --git a/configure b/configure
-index c4504c0ecd4..d0915f7de15 100755
+index c4504c0..d0915f7 100755
 --- a/configure
 +++ b/configure
 @@ -23296,8 +23296,8 @@ fi
@@ -21,7 +14,7 @@ index c4504c0ecd4..d0915f7de15 100755
  programs/winetest/build.rc: dummy
  	@build=\"STRINGTABLE { 1 \\\"\`GIT_DIR=${wine_srcdir}.git git rev-parse HEAD 2>/dev/null\`\\\" }\" && (echo \$\$build | cmp -s - \$@) || echo \$\$build >\$@ || (rm -f \$@ && exit 1)
 diff --git a/configure.ac b/configure.ac
-index 1b1d990f378..8418cca32bf 100644
+index 1b1d990..8418cca 100644
 --- a/configure.ac
 +++ b/configure.ac
 @@ -3768,8 +3768,8 @@ dnl Rules for generated source files
@@ -36,7 +29,7 @@ index 1b1d990f378..8418cca32bf 100644
  programs/winetest/build.rc: dummy
  	@build=\"STRINGTABLE { 1 \\\"\`GIT_DIR=${wine_srcdir}.git git rev-parse HEAD 2>/dev/null\`\\\" }\" && (echo \$\$build | cmp -s - \$[@]) || echo \$\$build >\$[@] || (rm -f \$[@] && exit 1)
 diff --git a/dlls/imm32/imm.c b/dlls/imm32/imm.c
-index b7aeb471e14..23b0fa37d17 100644
+index b7aeb47..23b0fa3 100644
 --- a/dlls/imm32/imm.c
 +++ b/dlls/imm32/imm.c
 @@ -3146,6 +3146,10 @@ BOOL WINAPI ImmTranslateMessage( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpar
@@ -71,7 +64,7 @@ index b7aeb471e14..23b0fa37d17 100644
  }
  
 diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
-index 42f23134e34..fd06ca01feb 100644
+index 42f2313..fd06ca0 100644
 --- a/dlls/ntdll/unix/loader.c
 +++ b/dlls/ntdll/unix/loader.c
 @@ -333,6 +333,12 @@ static void set_dll_path(void)
@@ -125,7 +118,7 @@ index 42f23134e34..fd06ca01feb 100644
          if (!strcasecmp( name, names[i] )) return vkd3d_pe_path( names[i] );
      return NULL;
 diff --git a/dlls/ntdll/unix/saved_resolution.c b/dlls/ntdll/unix/saved_resolution.c
-index 745d730c6a7..bf78a422642 100644
+index 745d730..bf78a42 100644
 --- a/dlls/ntdll/unix/saved_resolution.c
 +++ b/dlls/ntdll/unix/saved_resolution.c
 @@ -256,6 +256,17 @@ static void init_launched_by( const char *exe )
@@ -147,7 +140,7 @@ index 745d730c6a7..bf78a422642 100644
      {
          if (parent || (backend && *backend)) strcpy( launched_by, "none" );
 diff --git a/dlls/winemac.drv/cocoa_app.h b/dlls/winemac.drv/cocoa_app.h
-index cf751255729..2c807964714 100644
+index cf75125..2c80796 100644
 --- a/dlls/winemac.drv/cocoa_app.h
 +++ b/dlls/winemac.drv/cocoa_app.h
 @@ -77,6 +77,8 @@ @interface WineApplicationController : NSObject <NSApplicationDelegate>
@@ -160,7 +153,7 @@ index cf751255729..2c807964714 100644
      NSArray*    cursorFrames;
      int         cursorFrame;
 diff --git a/dlls/winemac.drv/cocoa_app.m b/dlls/winemac.drv/cocoa_app.m
-index 7f267c66aa2..ec04da20156 100644
+index 7f267c6..ec04da2 100644
 --- a/dlls/winemac.drv/cocoa_app.m
 +++ b/dlls/winemac.drv/cocoa_app.m
 @@ -404,7 +404,9 @@ - (void) dealloc
@@ -235,42 +228,73 @@ index 7f267c66aa2..ec04da20156 100644
  
      - (void) applicationDidUnhide:(NSNotification*)aNotification
 diff --git a/dlls/winemac.drv/cocoa_fullscreen.m b/dlls/winemac.drv/cocoa_fullscreen.m
-index f50feb5c8b8..e7516f4577f 100644
+index f50feb5..570816b 100644
 --- a/dlls/winemac.drv/cocoa_fullscreen.m
 +++ b/dlls/winemac.drv/cocoa_fullscreen.m
-@@ -55,6 +55,9 @@ - (void) update;
+@@ -55,6 +55,11 @@ - (void) update;
  
  int macdrv_cocoa_fullscreen_available(void)
  {
-+    /* Blockintosh owns fullscreen and its reversible window controls. */
-+    if ([[[NSBundle mainBundle] objectForInfoDictionaryKey:@"BlockintoshPreserveApplicationIcon"] boolValue])
++    /* Blockintosh owns fullscreen and its reversible window controls.  A game
++     * host keeps that ownership unless its profile sets NativeFullscreen. */
++    if ([[[NSBundle mainBundle] objectForInfoDictionaryKey:@"BlockintoshPreserveApplicationIcon"] boolValue] &&
++        !native_fullscreen_set)
 +        return FALSE;
      if (!native_fullscreen) return FALSE;
  #ifdef MAC_OS_VERSION_27_0
      if (@available(macOS 27.0, *)) return TRUE;
+@@ -279,10 +284,14 @@ void macdrv_cocoa_fullscreen_reconcile(NSWindow *window)
+         if (native && state->managed)
+         {
+             state->transitioning = TRUE;
+-            [window toggleFullScreen:nil];
++            [(WineWindow *)window toggleNativeFullScreen];
+         }
+         return;
+     }
++    /* AppKit does not give the strip at the top of a notched display to the
++     * content.  The guest covers the whole panel, so the entry would move every
++     * click on that strip.  Keep the screen-filling window on such a screen. */
++    if (window.screen && window.screen.safeAreaInsets.top > 0.0) return;
+     if (native || state->suppressed || !NSApp.active || !window.keyWindow || !window.visible ||
+         !window.onActiveSpace || window.miniaturized || window.parentWindow ||
+         window.styleMask & (NSWindowStyleMaskUtilityWindow | NSWindowStyleMaskNonactivatingPanel)) return;
+@@ -296,7 +305,7 @@ void macdrv_cocoa_fullscreen_reconcile(NSWindow *window)
+     [window setStyleMask:window.styleMask | NSWindowStyleMaskResizable];
+     [window setCollectionBehavior:(window.collectionBehavior & ~NSWindowCollectionBehaviorFullScreenAuxiliary) |
+                                  NSWindowCollectionBehaviorFullScreenPrimary];
+-    [window toggleFullScreen:nil];
++    [(WineWindow *)window toggleNativeFullScreen];
+ }
+ 
+ void macdrv_set_window_native_fullscreen(WineWindow *window, int requested)
 diff --git a/dlls/winemac.drv/cocoa_window.h b/dlls/winemac.drv/cocoa_window.h
-index b0decd125c9..e5567fb09d5 100644
+index b0decd1..6c38709 100644
 --- a/dlls/winemac.drv/cocoa_window.h
 +++ b/dlls/winemac.drv/cocoa_window.h
-@@ -66,6 +66,8 @@ @interface WineWindow : NSPanel <NSWindowDelegate>
+@@ -66,6 +66,11 @@ @interface WineWindow : NSPanel <NSWindowDelegate>
  
      BOOL enteringFullScreen;
      BOOL exitingFullScreen;
++    /* Blockintosh: the window frame covers the screen and asked for the
++     * AppKit entry, which starts from updateFullscreen. */
++    BOOL nativeFullscreenFromFrame;
 +    BOOL hasDeferredWindowStyle;
 +    NSUInteger deferredWindowStyle;
      NSRect nonFullscreenFrame;
      NSTimeInterval enteredFullScreenTime;
  
-@@ -100,6 +102,7 @@ @interface WineWindow : NSPanel <NSWindowDelegate>
+@@ -100,6 +105,8 @@ @interface WineWindow : NSPanel <NSWindowDelegate>
  
      - (NSInteger) minimumLevelForActive:(BOOL)active;
      - (void) updateFullscreen;
 +    - (BOOL) isInNativeFullScreen;
++    - (void) toggleNativeFullScreen;
  
      - (void) postKeyEvent:(NSEvent *)theEvent;
      - (void) postBroughtForwardEvent;
 diff --git a/dlls/winemac.drv/cocoa_window.m b/dlls/winemac.drv/cocoa_window.m
-index eb92e962eff..3d311ea9ba5 100644
+index eb92e96..0c4d835 100644
 --- a/dlls/winemac.drv/cocoa_window.m
 +++ b/dlls/winemac.drv/cocoa_window.m
 @@ -229,6 +229,12 @@ @interface WineBaseView : NSView
@@ -355,16 +379,30 @@ index eb92e962eff..3d311ea9ba5 100644
                  if (self.floating)
                      level++;
              }
-@@ -1843,7 +1869,7 @@ - (void) doOrderOut
+@@ -1843,7 +1869,21 @@ - (void) doOrderOut
      - (void) updateFullscreen
      {
          NSRect contentRect = [self contentRectForFrameRect:self.wine_fractionalFrame];
 -        BOOL nowFullscreen = !([self styleMask] & NSWindowStyleMaskFullScreen) && screen_covered_by_rect(contentRect, [NSScreen screens]);
-+        BOOL nowFullscreen = ![self isInNativeFullScreen] && screen_covered_by_rect(contentRect, [NSScreen screens]);
++        BOOL native = [self isInNativeFullScreen];
++        BOOL covers = screen_covered_by_rect(contentRect, [NSScreen screens]) != nil;
++        BOOL nowFullscreen = !native && covers;
++
++        /* Blockintosh: a game's borderless fullscreen covers the screen without
++         * WINE_SWP_FULLSCREEN, so the Win32 intent never asks for the AppKit
++         * entry.  The frame does, and only when the profile sets the key.  The
++         * frame also leaves it: AppKit stays in full screen while the game
++         * returns to a window, so an active entry must not block the exit. */
++        if (native_fullscreen_set && !enteringFullScreen && !exitingFullScreen &&
++            covers != nativeFullscreenFromFrame)
++        {
++            nativeFullscreenFromFrame = covers;
++            macdrv_set_window_native_fullscreen(self, covers);
++        }
  
          if (nowFullscreen != fullscreen)
          {
-@@ -2376,8 +2402,8 @@ - (BOOL) validateMenuItem:(NSMenuItem *)menuItem
+@@ -2376,8 +2416,8 @@ - (BOOL) validateMenuItem:(NSMenuItem *)menuItem
  
          if ([menuItem action] == @selector(makeKeyAndOrderFront:))
              ret = [self isKeyWindow] || (!self.disabled && !self.noForeground);
@@ -375,7 +413,7 @@ index eb92e962eff..3d311ea9ba5 100644
  
          return ret;
      }
-@@ -2513,7 +2539,7 @@ - (void) miniaturize:(id)sender
+@@ -2513,10 +2553,17 @@ - (void) miniaturize:(id)sender
  
      - (void) toggleFullScreen:(id)sender
      {
@@ -384,7 +422,17 @@ index eb92e962eff..3d311ea9ba5 100644
              [super toggleFullScreen:sender];
      }
  
-@@ -2729,6 +2755,17 @@ - (void) applicationDidUnhide
++    /* Blockintosh: the native fullscreen manager enters AppKit full screen for a
++     * maximized game window, which -toggleFullScreen: would ignore. */
++    - (void) toggleNativeFullScreen
++    {
++        [super toggleFullScreen:nil];
++    }
++
+     - (void) windowDidDrawContent
+     {
+         if (!drawnSinceShown)
+@@ -2729,6 +2776,17 @@ - (void) applicationDidUnhide
      /*
       * ---------- NSWindowDelegate methods ----------
       */
@@ -402,7 +450,7 @@ index eb92e962eff..3d311ea9ba5 100644
      - (NSSize) window:(NSWindow*)window willUseFullScreenContentSize:(NSSize)proposedSize
      {
          macdrv_query* query;
-@@ -2818,6 +2855,8 @@ - (void) windowDidEnterFullScreen:(NSNotification*)notification
+@@ -2818,6 +2876,8 @@ - (void) windowDidEnterFullScreen:(NSNotification*)notification
          enteringFullScreen = FALSE;
          enteredFullScreenTime = [[NSProcessInfo processInfo] systemUptime];
          macdrv_cocoa_fullscreen_transition(self, YES, YES, NO);
@@ -411,7 +459,7 @@ index eb92e962eff..3d311ea9ba5 100644
          /* Native activation can reset clipping without changing Win32 geometry. */
          if (macdrv_cocoa_fullscreen_managed(self))
              [self postWindowFrameChanged:self.frame fullscreen:TRUE resizing:FALSE skipSizeMove:TRUE];
-@@ -2828,6 +2867,7 @@ - (void) windowDidEnterFullScreen:(NSNotification*)notification
+@@ -2828,6 +2888,7 @@ - (void) windowDidEnterFullScreen:(NSNotification*)notification
      - (void) windowDidExitFullScreen:(NSNotification*)notification
      {
          exitingFullScreen = FALSE;
@@ -419,7 +467,7 @@ index eb92e962eff..3d311ea9ba5 100644
          [self setFrameAndWineFrame:nonFullscreenFrame];
          [self windowDidResize:nil];
          macdrv_cocoa_fullscreen_transition(self, NO, YES, NO);
-@@ -2840,6 +2880,9 @@ - (void) windowDidFailToEnterFullScreen:(NSWindow*)window
+@@ -2840,6 +2901,9 @@ - (void) windowDidFailToEnterFullScreen:(NSWindow*)window
          enteringFullScreen = FALSE;
          enteredFullScreenTime = 0;
          macdrv_cocoa_fullscreen_transition(self, YES, YES, YES);
@@ -429,7 +477,7 @@ index eb92e962eff..3d311ea9ba5 100644
          if (pendingOrderOut)
              [self doOrderOut];
      }
-@@ -2964,9 +3007,11 @@ - (void) windowWillClose:(NSNotification*)notification
+@@ -2964,9 +3028,11 @@ - (void) windowWillClose:(NSNotification*)notification
  
      - (void) windowWillEnterFullScreen:(NSNotification*)notification
      {
@@ -442,7 +490,7 @@ index eb92e962eff..3d311ea9ba5 100644
      }
  
      - (void) windowWillExitFullScreen:(NSNotification*)notification
-@@ -2976,12 +3021,6 @@ - (void) windowWillExitFullScreen:(NSNotification*)notification
+@@ -2976,12 +3042,6 @@ - (void) windowWillExitFullScreen:(NSNotification*)notification
          [self postWindowFrameChanged:nonFullscreenFrame fullscreen:FALSE resizing:FALSE skipSizeMove:FALSE];
      }
  
@@ -455,7 +503,7 @@ index eb92e962eff..3d311ea9ba5 100644
      - (void)windowWillMiniaturize:(NSNotification *)notification
      {
          [self becameIneligibleParentOrChild];
-@@ -3480,7 +3519,7 @@ void macdrv_set_window_mask(WineWindow *window, CGRect rect)
+@@ -3480,7 +3540,7 @@ void macdrv_set_window_mask(WineWindow *window, CGRect rect)
  @autoreleasepool
  {
      OnMainThread(^{
@@ -464,7 +512,7 @@ index eb92e962eff..3d311ea9ba5 100644
      });
  }
  }
-@@ -3825,7 +3864,7 @@ - (instancetype) initWithHwnd:(void*)newHwnd bounds:(CGRect)bounds
+@@ -3825,7 +3885,7 @@ - (instancetype) initWithHwnd:(void*)newHwnd bounds:(CGRect)bounds
          return nil;
      }
  
@@ -473,11 +521,42 @@ index eb92e962eff..3d311ea9ba5 100644
      if (!offscreen_layer)
      {
          macdrv_release_metal_device(device);
+diff --git a/dlls/winemac.drv/macdrv_cocoa.h b/dlls/winemac.drv/macdrv_cocoa.h
+index 01cd944..e78afe9 100644
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -115,6 +115,7 @@
+ extern bool cursor_clipping_locks_windows;
+ extern bool use_precise_scrolling;
+ extern bool native_fullscreen;  /* MetalSharp: "NativeFullscreen" Mac Driver option */
++extern bool native_fullscreen_set;  /* Blockintosh: the profile set NativeFullscreen */
+ extern bool use_gcmouse;
+ extern int gl_surface_mode;
+ extern CFDictionaryRef localized_strings;
 diff --git a/dlls/winemac.drv/macdrv_main.c b/dlls/winemac.drv/macdrv_main.c
-index f156ab410c3..27661ead488 100644
+index f156ab4..49c5387 100644
 --- a/dlls/winemac.drv/macdrv_main.c
 +++ b/dlls/winemac.drv/macdrv_main.c
-@@ -397,6 +397,19 @@ static void setup_options(void)
+@@ -51,6 +51,7 @@ bool use_confinement_cursor_clipping = true;
+ bool cursor_clipping_locks_windows = true;
+ bool use_precise_scrolling = true;
+ bool native_fullscreen = true;
++bool native_fullscreen_set = false;
+ bool use_gcmouse = true;
+ int gl_surface_mode = GL_SURFACE_IN_FRONT_OPAQUE;
+ bool retina_enabled = false;
+@@ -372,7 +373,10 @@ static void setup_options(void)
+      * to upscale it to. Wine's own fullscreen scales it to the screen. */
+     if (ntdll_get_metalfx_scale() > 1.0) native_fullscreen = false;
+     if (!get_config_key(hkey, appkey, "NativeFullscreen", buffer, sizeof(buffer)))
++    {
+         native_fullscreen = IS_OPTION_TRUE(buffer[0]);
++        native_fullscreen_set = TRUE;
++    }
+ 
+     if (!get_config_key(hkey, appkey, "UseGCMouse", buffer, sizeof(buffer)))
+         use_gcmouse = IS_OPTION_TRUE(buffer[0]);
+@@ -397,6 +401,19 @@ static void setup_options(void)
      if (!get_config_key(hkey, NULL, "RetinaMode", buffer, sizeof(buffer)))
          retina_enabled = IS_OPTION_TRUE(buffer[0]);
  
@@ -498,7 +577,7 @@ index f156ab410c3..27661ead488 100644
  
      if (appkey) NtClose(appkey);
 diff --git a/dlls/winemac.drv/mouse.c b/dlls/winemac.drv/mouse.c
-index 7900958c8a6..58c6bc74cfa 100644
+index 7900958..58c6bc7 100644
 --- a/dlls/winemac.drv/mouse.c
 +++ b/dlls/winemac.drv/mouse.c
 @@ -137,7 +137,12 @@ static void send_mouse_input(HWND hwnd, WineWindow *cocoa_window, UINT flags, in
@@ -516,10 +595,27 @@ index 7900958c8a6..58c6bc74cfa 100644
  
  
 diff --git a/dlls/winemac.drv/window.c b/dlls/winemac.drv/window.c
-index 9340f98c3c6..ef7ee7be6ed 100644
+index 9340f98..f0946cf 100644
 --- a/dlls/winemac.drv/window.c
 +++ b/dlls/winemac.drv/window.c
-@@ -1848,6 +1848,9 @@ void macdrv_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT
+@@ -1826,9 +1826,13 @@ void macdrv_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT
+         sync_window_position(data, swp_flags, &old_rects);
+         if (data->cocoa_window)
+             set_cocoa_window_properties(data);
+-        /* Native frame feedback must not overwrite Win32 fullscreen intent. */
+-        macdrv_set_window_native_fullscreen(data->cocoa_window,
+-                fullscreen && !(new_style & (WS_CAPTION | WS_CHILD)));
++        /* Native frame feedback must not overwrite Win32 fullscreen intent.
++         * With an explicit NativeFullscreen key the frame drives the request
++         * (cocoa_window.m), so an absent Win32 flag must not clear it. */
++        if (fullscreen || !native_fullscreen_set)
++            macdrv_set_window_native_fullscreen(data->cocoa_window,
++                    fullscreen && !(new_style & WS_CHILD) &&
++                    (native_fullscreen_set || !(new_style & WS_CAPTION)));
+     }
+ 
+     if (new_style & WS_VISIBLE)
+@@ -1848,6 +1852,9 @@ void macdrv_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UINT
      if (fullscreen || fullscreen != data->fullscreen)
      {
          CGRect rect = (fullscreen && !EqualRect(&data->rects.window, &data->rects.visible)) ? cgrect_from_rect(data->rects.window) : CGRectZero;
