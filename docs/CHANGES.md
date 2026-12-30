@@ -2,6 +2,36 @@
 
 What each Blockintosh Wine release changed from the one before. The [releases](https://github.com/aaf2tbz/blockintosh-wine/releases) have the downloads.
 
+## 10.0, from 9.0
+
+- **Base**: MetalSharp Wine 18.0 (15.0 before). See the notes of
+  [18.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v18.0),
+  [17.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v17.0),
+  [16.0](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v16.0) and
+  [15.5](https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v15.5). For Minecraft:
+  - **A window opens without waiting for macOS to check the whole app's signature.** MoltenVK opened a video encoder to
+    see whether there was one, and macOS checks the app before the first.
+  - **Faster startup**, and services that wait no longer use the CPU.
+  - **MetalVulkan 33a4d018** (from 3ae9e30d), **Mullion bc19ddf2** (from a0a4ddfc) and **WineMetalGL 4.10.0** (from
+    726c9322). WineMetalGL's pipeline cache no longer takes gigabytes of memory, and large Minecraft: Java Edition
+    resource packs load without a crash.
+  - **FEX 9fba7a27** (from a30542b0): code that a program keeps rewriting runs much faster, and waits are cheaper.
+  - **DualShock 4 and DualSense** work both as themselves and as an XInput pad. A game that reads both gets its input
+    twice.
+  - **Sound follows the default output device.**
+- **Wine** (`patches/wine.patch`, `patches/wine-x86_64.patch`): the same Blockintosh changes on 18.0's sources. 18.0 keeps
+  its own full screen windows at a normal level; Blockintosh's change, which does that for every full screen window
+  that has not captured the display, stays in its place. The build string is `wine-12.0-rc1 (Blockintosh Wine 10.0)`.
+- **The game shows as Minecraft, not "wine"** (aaf2tbz/blockintosh-wine#11):
+  - On the x86_64 build, a process that Rosetta gave no AVX starts again with it, and it started again as the plain Wine
+    loader. The game host now starts again as itself (`advertise_rosetta_avx`).
+  - On both builds, a program that a hosted game starts now runs in the same host (`spawn_wineloader`): a 64-bit program
+    with a user interface that isn't Wine's own, or only `BOM_GAME_HOST_TARGET` when that is set. Since 6.0 it ran in the
+    plain loader. Console programs still do.
+- **Known**, and the same in 9.0: on the x86_64 build, a window that leaves full screen can come back 32 pixels shorter.
+- The patched gst-libav (`patches/gst-libav`) is the one 8.0 to 9.0 had: GStreamer is still 1.26.7.
+- **Intel**: unchanged from 7.0.
+
 ## 9.0, from 8.1
 
 - **Base**: MetalSharp Wine 15.0 (14.0 before). See the
