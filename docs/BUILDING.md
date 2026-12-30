@@ -7,9 +7,9 @@ source, and `scripts/build-blockintosh-wine.py` assembles the app around them.
 ## What you need
 
 - macOS 15 or later on Apple silicon, with the Xcode command line tools.
-- The MetalSharp Wine release this branch is based on (15.0 on `main`; `patches/BASES.txt` names it):
-  - arm64: the relocatable folder from `metalsharp-wine-15.0-arm64.tar.xz`;
-  - x86_64: `MetalSharp-Wine-x86_64.app` from `MetalSharp-Wine-15.0-x86_64.zip` (the notarized release asset).
+- The MetalSharp Wine release this branch is based on (18.0 on `main`; `patches/BASES.txt` names it):
+  - arm64: the relocatable folder from `metalsharp-wine-18.0-arm64.tar.xz`;
+  - x86_64: `MetalSharp-Wine-x86_64.app` from `MetalSharp-Wine-18.0-x86_64.zip` (the notarized release asset).
 - A Wine build tree of the matching source, with the patch applied:
   - arm64: [MetalSharp Wine](https://github.com/metalsharp/MetalSharp-Wine)'s `src/wine` at the commit
     `patches/BASES.txt` names, with `patches/wine.patch`;
