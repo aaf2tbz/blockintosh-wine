@@ -71,7 +71,7 @@ index b7aeb471e14..23b0fa37d17 100644
  }
  
 diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
-index 00b1c062d5a..0a5edbb4d30 100644
+index 00b1c062d5a..ae9f571eae7 100644
 --- a/dlls/ntdll/unix/loader.c
 +++ b/dlls/ntdll/unix/loader.c
 @@ -333,6 +333,12 @@ static void set_dll_path(void)
@@ -115,7 +115,53 @@ index 00b1c062d5a..0a5edbb4d30 100644
      if (((argv[1] = get_alternate_wineloader( machine )))) preloader_exec( argv );
  
      argv[1] = strdup( wineloader );
-@@ -1551,6 +1578,8 @@ static char *resolve_vkd3d_pe_path( const char *module, USHORT machine )
+@@ -715,6 +742,31 @@ static int spawn_loader( pid_t *pid, char **argv, char **env, const posix_spawn_
+     return err;
+ }
+ 
++/* The verified Blockintosh game host, for a program that a hosted game starts: such a program keeps the game's
++ * app identity (its name, Dock icon and Game Mode) instead of showing up as plain "wine". With a target set, only
++ * that program is hosted. Otherwise it is any 64-bit program with a user interface that isn't Wine's own; a
++ * console program stays in the loader, as the host writes a line of its own to stdout. NULL: use the loader. */
++static char *get_game_host( char **argv, const struct pe_image_info *pe_info, WORD machine )
++{
++    const char *chain = getenv( "BOM_GAME_HOST_CHAIN" ), *host = getenv( "BOM_GAME_HOST_EXEC" );
++    const char *target = getenv( "BOM_GAME_HOST_TARGET" );
++
++    if (machine != IMAGE_FILE_MACHINE_AMD64 && machine != IMAGE_FILE_MACHINE_ARM64) return NULL;
++    if (!chain || strcmp( chain, "1" ) || !host || host[0] != '/') return NULL;
++    if (target)
++    {
++        if (!argv[2] || strcasecmp( target, argv[2] )) return NULL;
++    }
++    else if (pe_info->wine_builtin || pe_info->wine_fakedll || pe_info->subsystem != IMAGE_SUBSYSTEM_WINDOWS_GUI)
++        return NULL;
++    if (access( host, X_OK ))
++    {
++        ERR( "the Blockintosh game host %s is missing, using the Wine loader\n", debugstr_a(host) );
++        return NULL;
++    }
++    return strdup( host );
++}
++
+ /***********************************************************************
+  *           spawn_wineloader
+  *
+@@ -756,7 +808,12 @@ NTSTATUS spawn_wineloader( pid_t *pid, char **argv, int socketfd, const struct p
+     flags |= POSIX_SPAWN_SETSIGDEF;
+ 
+     err = ENOEXEC;
+-    if ((argv[1] = get_alternate_wineloader( machine )))
++    if ((argv[1] = get_game_host( argv, pe_info, machine )))
++    {
++        err = spawn_loader( pid, argv, env, actions, flags, &sigdefault );
++        free( argv[1] );
++    }
++    if (err && (argv[1] = get_alternate_wineloader( machine )))
+     {
+         err = spawn_loader( pid, argv, env, actions, flags, &sigdefault );
+         free( argv[1] );
+@@ -1551,6 +1608,8 @@ static char *resolve_vkd3d_pe_path( const char *module, USHORT machine )
      unsigned int i;
  
      name = name ? name + 1 : module;

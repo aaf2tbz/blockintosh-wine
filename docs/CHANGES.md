@@ -22,6 +22,12 @@ What each Blockintosh Wine release changed from the one before. The [releases](h
 - **Wine** (`patches/wine.patch`, `patches/wine-x86_64.patch`): the same Blockintosh changes on 18.0's sources. 18.0 keeps
   its own full screen windows at a normal level; Blockintosh's change, which does that for every full screen window
   that has not captured the display, stays in its place. The build string is `wine-12.0-rc1 (Blockintosh Wine 10.0)`.
+- **The game shows as Minecraft, not "wine"** (aaf2tbz/blockintosh-wine#11):
+  - On the x86_64 build, a process that Rosetta gave no AVX starts again with it, and it started again as the plain Wine
+    loader. The game host now starts again as itself (`advertise_rosetta_avx`).
+  - On both builds, a program that a hosted game starts now runs in the same host (`spawn_wineloader`): a 64-bit program
+    with a user interface that isn't Wine's own, or only `BOM_GAME_HOST_TARGET` when that is set. Since 6.0 it ran in the
+    plain loader. Console programs still do.
 - **Known**, and the same in 9.0: on the x86_64 build, a window that leaves full screen can come back 32 pixels shorter.
 - The patched gst-libav (`patches/gst-libav`) is the one 8.0 to 9.0 had: GStreamer is still 1.26.7.
 - **Intel**: unchanged from 7.0.

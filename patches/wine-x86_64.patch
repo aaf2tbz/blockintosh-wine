@@ -71,10 +71,18 @@ index b7aeb471e14..23b0fa37d17 100644
  }
  
 diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
-index 33602de1966..5114143d7c7 100644
+index 33602de1966..65a8bd77855 100644
 --- a/dlls/ntdll/unix/loader.c
 +++ b/dlls/ntdll/unix/loader.c
-@@ -346,6 +346,37 @@ static void set_metalsharp_runtime_defaults(void)
+@@ -60,6 +60,7 @@
+ #endif
+ #ifdef __APPLE__
+ # include <CoreFoundation/CoreFoundation.h>
++# include <mach-o/dyld.h>
+ # define LoadResource MacLoadResource
+ # define GetCurrentThread MacGetCurrentThread
+ # include <CoreServices/CoreServices.h>
+@@ -346,6 +347,37 @@ static void set_metalsharp_runtime_defaults(void)
      int macos = macos_major_version();
      char *dir;
  
@@ -112,7 +120,53 @@ index 33602de1966..5114143d7c7 100644
      if (!dll_dir) return;
      /* MoltenVK logs its whole feature list at info level on every instance; keep errors only */
      setenv( "MVK_CONFIG_LOG_LEVEL", "1", 0 );
-@@ -1661,6 +1692,8 @@ static char *resolve_vkd3d_lane_pe_path( const char *module, USHORT machine )
+@@ -765,6 +797,31 @@ static int spawn_loader( pid_t *pid, char **argv, char **env, const posix_spawn_
+     return err;
+ }
+ 
++/* The verified Blockintosh game host, for a program that a hosted game starts: such a program keeps the game's
++ * app identity (its name, Dock icon and Game Mode) instead of showing up as plain "wine". With a target set, only
++ * that program is hosted. Otherwise it is any 64-bit program with a user interface that isn't Wine's own; a
++ * console program stays in the loader, as the host writes a line of its own to stdout. NULL: use the loader. */
++static char *get_game_host( char **argv, const struct pe_image_info *pe_info, WORD machine )
++{
++    const char *chain = getenv( "BOM_GAME_HOST_CHAIN" ), *host = getenv( "BOM_GAME_HOST_EXEC" );
++    const char *target = getenv( "BOM_GAME_HOST_TARGET" );
++
++    if (machine != IMAGE_FILE_MACHINE_AMD64 && machine != IMAGE_FILE_MACHINE_ARM64) return NULL;
++    if (!chain || strcmp( chain, "1" ) || !host || host[0] != '/') return NULL;
++    if (target)
++    {
++        if (!argv[2] || strcasecmp( target, argv[2] )) return NULL;
++    }
++    else if (pe_info->wine_builtin || pe_info->wine_fakedll || pe_info->subsystem != IMAGE_SUBSYSTEM_WINDOWS_GUI)
++        return NULL;
++    if (access( host, X_OK ))
++    {
++        ERR( "the Blockintosh game host %s is missing, using the Wine loader\n", debugstr_a(host) );
++        return NULL;
++    }
++    return strdup( host );
++}
++
+ /***********************************************************************
+  *           spawn_wineloader
+  *
+@@ -806,7 +863,12 @@ NTSTATUS spawn_wineloader( pid_t *pid, char **argv, int socketfd, const struct p
+     flags |= POSIX_SPAWN_SETSIGDEF;
+ 
+     err = ENOEXEC;
+-    if ((argv[1] = get_alternate_wineloader( machine )))
++    if ((argv[1] = get_game_host( argv, pe_info, machine )))
++    {
++        err = spawn_loader( pid, argv, env, actions, flags, &sigdefault );
++        free( argv[1] );
++    }
++    if (err && (argv[1] = get_alternate_wineloader( machine )))
+     {
+         err = spawn_loader( pid, argv, env, actions, flags, &sigdefault );
+         free( argv[1] );
+@@ -1661,6 +1723,8 @@ static char *resolve_vkd3d_lane_pe_path( const char *module, USHORT machine )
  
      if (!vkd3d_lane_enabled()) return NULL;
      name = name ? name + 1 : module;
@@ -121,6 +175,33 @@ index 33602de1966..5114143d7c7 100644
      if (machine == IMAGE_FILE_MACHINE_AMD64)
      {
          for (i = 0; i < ARRAY_SIZE(vkd3d_names); i++)
+@@ -3090,17 +3154,25 @@ static void x87_cooperative_handshake(void)
+  * Service times out either way round ("Failed to connect to the Rockstar Games Library Service"). A translated
+  * process started without the variable starts again with it, so every process sees the same CPU. One that has it,
+  * whatever its value, is left as it is, as is one x87sidecar started (its handshake cannot be repeated).
++ *
++ * Blockintosh: a game host starts again as itself. The Wine loader in its place would run the game without its
++ * app identity, as plain "wine".
+  */
+ static void advertise_rosetta_avx( char *argv[] )
+ {
+     static char avx_env[] = "ROSETTA_ADVERTISE_AVX=1";
+     int translated = 0;
+     size_t size = sizeof(translated);
++    const char *loader = wineloader, *host = getenv( "BOM_GAME_HOST_EXEC" );
++    char path[PATH_MAX], self[PATH_MAX];
++    uint32_t path_size = sizeof(path);
+ 
+     if (getenv( "ROSETTA_ADVERTISE_AVX" ) || !wineloader) return;
+     if (sysctlbyname( "sysctl.proc_translated", &translated, &size, NULL, 0 ) || translated != 1) return;
++    if (host && !_NSGetExecutablePath( path, &path_size ) && realpath( path, self ) && !strcmp( self, host ))
++        loader = self;
+     putenv( avx_env );
+-    execv( wineloader, argv );
++    execv( loader, argv );
+     /* not started again: its children would see another CPU than it does */
+     WARN( "could not start again with ROSETTA_ADVERTISE_AVX: %s\n", strerror( errno ));
+     unsetenv( "ROSETTA_ADVERTISE_AVX" );
 diff --git a/dlls/ntdll/unix/saved_resolution.c b/dlls/ntdll/unix/saved_resolution.c
 index 12e63328289..1e79aa48a23 100644
 --- a/dlls/ntdll/unix/saved_resolution.c
