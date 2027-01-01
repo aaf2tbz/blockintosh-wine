@@ -241,6 +241,33 @@ index 12e63328289..1e79aa48a23 100644
      else return;
      if (!files[0] && !files[1] && !lines[0] && !swapchain) return;
      for (i = 0; i < 2; i++)
+diff --git a/dlls/ole32/ole2.c b/dlls/ole32/ole2.c
+index c18a46a3131..fa733a1d8f4 100644
+--- a/dlls/ole32/ole2.c
++++ b/dlls/ole32/ole2.c
+@@ -627,6 +627,7 @@ HRESULT WINAPI RegisterDragDrop(HWND hwnd, LPDROPTARGET pDropTarget)
+  */
+ HRESULT WINAPI RevokeDragDrop(HWND hwnd)
+ {
++  DWORD pid = 0;
+   HANDLE map;
+   IStream *stream;
+   IDropTarget *drop_target;
+@@ -640,6 +641,14 @@ HRESULT WINAPI RevokeDragDrop(HWND hwnd)
+     return DRAGDROP_E_INVALIDHWND;
+   }
+ 
++  /* as in RegisterDragDrop: the drop target is a pointer in the process that registered it */
++  GetWindowThreadProcessId(hwnd, &pid);
++  if (pid != GetCurrentProcessId())
++  {
++    FIXME("revoke for another process windows is disabled\n");
++    return DRAGDROP_E_INVALIDHWND;
++  }
++
+   /* no registration data */
+   if (!(map = get_droptarget_handle(hwnd)))
+     return DRAGDROP_E_NOTREGISTERED;
 diff --git a/dlls/winemac.drv/cocoa_app.h b/dlls/winemac.drv/cocoa_app.h
 index 62b597d701d..418d67f2fa3 100644
 --- a/dlls/winemac.drv/cocoa_app.h
@@ -850,10 +877,24 @@ index c93ca3da60a..133a0ab90f3 100644
  
      /* MetalSharp: Y shows Windows the whole of a display with a camera housing, the strip beside the housing
 diff --git a/dlls/winemac.drv/mouse.c b/dlls/winemac.drv/mouse.c
-index 19e2cb9dea2..27db42ad322 100644
+index 19e2cb9dea2..06a54514c22 100644
 --- a/dlls/winemac.drv/mouse.c
 +++ b/dlls/winemac.drv/mouse.c
-@@ -1070,6 +1070,44 @@ void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event)
+@@ -857,8 +857,11 @@ void macdrv_SetCursor(HWND hwnd, HCURSOR cursor)
+         info.cbSize = sizeof(info);
+         if (!get_icon_info(cursor, &info))
+         {
+-            WARN("GetIconInfoExW failed\n");
+-            return;
++            /* A cursor belongs to the process that made it. When a child window of another process (WebView2's page)
++             * sets one, only its handle gets here. Show the arrow: the cursor may be hidden from an earlier NULL one. */
++            WARN("GetIconInfoExW failed, using the arrow\n");
++            cursor_name = CFRetain(CFSTR("arrowCursor"));
++            goto done;
+         }
+ 
+         if ((cursor_name = copy_system_cursor_name(&info)))
+@@ -1070,6 +1073,44 @@ void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event)
  }
  
  
