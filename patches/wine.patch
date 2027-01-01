@@ -811,10 +811,24 @@ index c93ca3da60a..133a0ab90f3 100644
  
      /* MetalSharp: Y shows Windows the whole of a display with a camera housing, the strip beside the housing
 diff --git a/dlls/winemac.drv/mouse.c b/dlls/winemac.drv/mouse.c
-index 19e2cb9dea2..27db42ad322 100644
+index 19e2cb9dea2..06a54514c22 100644
 --- a/dlls/winemac.drv/mouse.c
 +++ b/dlls/winemac.drv/mouse.c
-@@ -1070,6 +1070,44 @@ void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event)
+@@ -857,8 +857,11 @@ void macdrv_SetCursor(HWND hwnd, HCURSOR cursor)
+         info.cbSize = sizeof(info);
+         if (!get_icon_info(cursor, &info))
+         {
+-            WARN("GetIconInfoExW failed\n");
+-            return;
++            /* A cursor belongs to the process that made it. When a child window of another process (WebView2's page)
++             * sets one, only its handle gets here. Show the arrow: the cursor may be hidden from an earlier NULL one. */
++            WARN("GetIconInfoExW failed, using the arrow\n");
++            cursor_name = CFRetain(CFSTR("arrowCursor"));
++            goto done;
+         }
+ 
+         if ((cursor_name = copy_system_cursor_name(&info)))
+@@ -1070,6 +1073,44 @@ void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event)
  }
  
  

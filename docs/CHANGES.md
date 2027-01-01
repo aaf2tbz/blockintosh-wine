@@ -2,6 +2,13 @@
 
 What each Blockintosh Wine release changed from the one before. The [releases](https://github.com/aaf2tbz/blockintosh-wine/releases) have the downloads.
 
+## Unreleased
+
+- **Wine** (`patches/wine.patch`, `patches/wine-x86_64.patch`), for MarkClient's launcher, whose page is a WebView2
+  window of another process:
+  - **The pointer shows over the page.** It stayed invisible there: a cursor's image can only be read in the process
+    that made it, and winemac ignored one it couldn't read. It is now an arrow.
+
 ## 10.0, from 9.0
 
 - **Base**: MetalSharp Wine 18.0 (15.0 before). See the notes of
