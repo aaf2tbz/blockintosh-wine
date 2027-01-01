@@ -3,8 +3,8 @@
 needs, stripped of debug info, with the Blockintosh icon, signed locally. Two builds:
 
 --arch arm64 (default): `Blockintosh Wine.app`, Wine 12.0-rc1 for Apple silicon with x86 code run by FEX. Input is
-  the metalsharp-wine-18.0-arm64 release (the relocatable tar.xz), with ntdll.so, winemac.so and imm32.dll built from
-  MetalSharp Wine's src/wine (665478fef74) with patches/wine.patch swapped in. Graphics, as MetalSharp Wine 18.0
+  the metalsharp-wine-18.0-arm64 release (the relocatable tar.xz), with ntdll.so, winemac.so, imm32.dll and ole32.dll
+  built from MetalSharp Wine's src/wine (665478fef74) with patches/wine.patch swapped in. Graphics, as MetalSharp Wine 18.0
   ships them: MetalVulkan 33a4d018's one VKD3D / DXVK lane (VKD3D-Proton for D3D12, DXVK for D3D11 down to D3D3,
   MoltenVK and Metal Shader Converter), Mullion bc19ddf2, WineMetalGL 32df4af0, and on macOS 27 and later Apple's arm64
   D3DMetal (Game Porting Toolkit 4.0 beta 4, unmodified and Apple-signed). The VKD3D lane's own NGX core and NVAPI
@@ -13,7 +13,7 @@ needs, stripped of debug info, with the Blockintosh icon, signed locally. Two bu
 
 --arch x86_64: `Blockintosh Wine x86_64.app`, MetalSharp's x86_64 Wine 12.0-rc1 (WineForge) under Rosetta 2.
   Input is the MetalSharp-Wine-x86_64.app of the MetalSharp-Wine-18.0-x86_64.zip release, with ntdll.so,
-  winemac.so and imm32.dll built from that source (055487c212) with patches/wine-x86_64.patch (the same Blockintosh
+  winemac.so, imm32.dll and ole32.dll built from that source (055487c212) with patches/wine-x86_64.patch (the same Blockintosh
   changes, ported) swapped in. Graphics: Apple's D3DMetal (Game Porting Toolkit 3.0 and 4.0 beta 4, unmodified and
   Apple-signed), Mullion bc19ddf2, the VKD3D / DXVK lane (MetalVulkan 33a4d018, D3D12 down to D3D3, with DLSS on
   MetalFX) and WineMetalGL 32df4af0.
@@ -401,7 +401,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--arch', choices=sorted(ARCHES), default='arm64')
     p.add_argument('--stage', type=Path, help='The MetalSharp Wine 18.0 release, unpacked (default per --arch)')
-    p.add_argument('--build', type=Path, help="Wine build tree with the patched ntdll.so, winemac.so and imm32.dll")
+    p.add_argument('--build', type=Path, help="Wine build tree with the patched ntdll.so, winemac.so, imm32.dll and ole32.dll")
     p.add_argument('--source', type=Path, help="arm64: the patched Wine source, for the loader's Info.plist (default per --arch)")
     p.add_argument('--gst-libav', type=Path,
                    help='libgstlibav.dylib from scripts/build-gst-libav.py (default WORK/gst-libav/<arch>)')
@@ -434,6 +434,8 @@ def main():
     core_built = {'ntdll.so': build / 'dlls/ntdll/ntdll.so', 'winemac.so': build / 'dlls/winemac.drv/winemac.so'}
     # imm32 honours ImmDisableLegacyIME, so a macOS input method can't turn Minecraft's keys into VK_PROCESSKEY.
     ime_built = build / 'dlls/imm32' / cfg['windows'] / 'imm32.dll'
+    # ole32 leaves another process's drop target alone, so MarkClient's launcher doesn't crash as it opens its page.
+    ole_built = build / 'dlls/ole32' / cfg['windows'] / 'ole32.dll'
     # gst-libav with patches/gst-libav: its video decoder copies a frame instead of aborting (g_error) when Wine's
     # winegstreamer pool pads the video meta (Minecraft Dungeons' inventory video, BedrockOnMacOS #35).
     gst_libav_built = args.gst_libav or WORK / 'gst-libav' / arch / 'libgstlibav.dylib'
@@ -456,6 +458,9 @@ def main():
         ime = work / 'lib/wine' / cfg['windows'] / 'imm32.dll'
         original_ime = sha(ime)
         shutil.copy2(ime_built, ime)
+        ole = work / 'lib/wine' / cfg['windows'] / 'ole32.dll'
+        original_ole = sha(ole)
+        shutil.copy2(ole_built, ole)
         gst_libav = work / 'lib/gstreamer-1.0/libgstlibav.dylib'
         original_gst_libav = sha(gst_libav)
         gst_libav.unlink()  # a new file, not one rewritten in place: macOS caches a dylib's signature by vnode
@@ -581,6 +586,7 @@ def main():
                       driverSHA256=sha(contents / unix_rel / 'winemac.so'),
                       originalCoreSHA256=original_core['ntdll.so'], originalDriverSHA256=original_core['winemac.so'],
                       imeSHA256=sha(contents / 'lib/wine' / cfg['windows'] / 'imm32.dll'), originalImeSHA256=original_ime,
+                      oleSHA256=sha(contents / 'lib/wine' / cfg['windows'] / 'ole32.dll'), originalOleSHA256=original_ole,
                       gstLibavPatches=sorted(p.name for p in (ROOT / 'patches/gst-libav').glob('*.patch')),
                       gstLibavSHA256=sha(contents / 'lib/gstreamer-1.0/libgstlibav.dylib'),
                       originalGstLibavSHA256=original_gst_libav,

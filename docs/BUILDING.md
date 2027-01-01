@@ -1,7 +1,7 @@
 # Building Blockintosh Wine
 
 A Blockintosh Wine app is a MetalSharp Wine release with Blockintosh's Wine patches built in, cut down to what
-Minecraft Bedrock needs and signed. Nothing here builds Wine from scratch. You build three modules from the patched
+Minecraft Bedrock needs and signed. Nothing here builds Wine from scratch. You build four modules from the patched
 source, and `scripts/build-blockintosh-wine.py` assembles the app around them.
 
 ## What you need
@@ -15,8 +15,9 @@ source, and `scripts/build-blockintosh-wine.py` assembles the app around them.
     `patches/BASES.txt` names, with `patches/wine.patch`;
   - x86_64: its `src/wine-x86_64` at the commit named there, with `patches/wine-x86_64.patch`.
 
-  Build `dlls/ntdll/ntdll.so`, `dlls/winemac.drv/winemac.so` and `dlls/imm32`, including imm32's Windows side
-  (`aarch64-windows` on arm64, `x86_64-windows` on x86_64). MetalSharp Wine's `docs/BUILDING.md` and
+  Build `dlls/ntdll/ntdll.so`, `dlls/winemac.drv/winemac.so`, `dlls/imm32` and `dlls/ole32`, including the Windows side
+  of the last two (`aarch64-windows` on arm64, configured with `--enable-archs=arm64ec,aarch64`, as x86_64 programs use
+  the ARM64EC half; `x86_64-windows` on x86_64). MetalSharp Wine's `docs/BUILDING.md` and
   `docs/X86_64.md` describe configuring those trees.
 - A MetalSharp Wine checkout, for its llvm-mingw toolchain (`llvm-strip`) and, to sign the arm64 app with a
   Developer ID, its provisioning profile. On x86_64, MinGW's `x86_64-w64-mingw32-strip` (Homebrew `mingw-w64`).
@@ -46,7 +47,7 @@ python3 scripts/build-blockintosh-wine.py --arch x86_64 --stage <MetalSharp-Wine
 ```
 
 The script:
-- copies the release and swaps in the patched `ntdll.so`, `winemac.so` and `imm32.dll`;
+- copies the release and swaps in the patched `ntdll.so`, `winemac.so`, `imm32.dll` and `ole32.dll`;
 - removes what Minecraft doesn't use: .NET, web pages, Steam, Unity/FNA/XNA, launcher shims, MetalSharp's tools,
   the compilers, Zink, KosmicKrisp and MetalVR;
 - strips debug info, leaving D3DMetal and the signed NGX cores as they are;
